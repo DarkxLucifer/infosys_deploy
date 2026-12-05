@@ -144,7 +144,7 @@ export function DashboardSidebar() {
   }
 
   const userName = authUser?.name || state.session?.name || "Civil Inspector";
-  const userOrg = "State Highway Authority";
+  const userOrg = authUser?.organizationName || "Primary Infrastructure Authority";
   const displayRoleLabel =
     currentRole === "engineer"
       ? "Civil Engineer"

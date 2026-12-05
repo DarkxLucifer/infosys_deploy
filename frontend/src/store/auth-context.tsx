@@ -10,7 +10,7 @@
  */
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { type RoleType } from "@/lib/rules";
+import { type RoleType, normalizeRole } from "@/lib/rules";
 import { setAuthToken } from "@/lib/api";
 
 export interface AuthUser {
@@ -111,7 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: userData.id,
               name: userData.name,
               email: userData.email,
-              role: (userData.role || "inspector") as RoleType,
+              role: normalizeRole(userData.role || "inspector"),
               organizationName: userData.organizationName || "InfraScan Authority",
               organizationId: userData.organizationId || "",
               status: userData.status || "active",
@@ -248,7 +248,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.user.id,
         name: data.user.name,
         email: data.user.email,
-        role: (data.user.role || "inspector") as RoleType,
+        role: normalizeRole(data.user.role || "inspector"),
         organizationName: data.user.organizationName || "InfraScan Authority",
         organizationId: data.user.organizationId || "",
         status: data.user.status || "active",
@@ -286,7 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         id: data.user.id,
         name: data.user.name,
         email: data.user.email,
-        role: (data.user.role || "inspector") as RoleType,
+        role: normalizeRole(data.user.role || "inspector"),
         organizationName: data.user.organizationName || "InfraScan Authority",
         organizationId: data.user.organizationId || "",
         status: data.user.status || "active",

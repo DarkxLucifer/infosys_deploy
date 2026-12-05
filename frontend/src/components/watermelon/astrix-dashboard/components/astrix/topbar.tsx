@@ -58,7 +58,8 @@ export function DashboardTopbar() {
 
   // Fetch notifications with role scoping and polling
   const loadNotifications = useCallback(() => {
-    api.getNotifications(undefined, undefined, undefined, user?.role)
+    const roleParam = normalizeRole(user?.role);
+    api.getNotifications(undefined, undefined, undefined, roleParam)
       .then((data) => setNotifications(Array.isArray(data) ? data : []))
       .catch(() => setNotifications([]));
   }, [user?.role]);

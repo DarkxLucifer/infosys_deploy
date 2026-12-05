@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { Plus, Search, Loader2, RefreshCw, CheckCircle2, Clock, AlertTriangle, Camera, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { normalizeRole } from "@/lib/rules";
 import { formatISTDateOnly } from "@/lib/date-utils";
 import { useAuth } from "@/store/auth-context";
 import { Button } from "@/components/ui/button";
@@ -107,9 +108,9 @@ export function InspectionsPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const { user: authUser } = useAuth();
-  const canReassign = ["admin", "manager", "engineer", "civil-engineer", "lead_inspector"].includes(
-    (authUser?.role || "").toLowerCase()
-  );
+  const currentRole = normalizeRole(authUser?.role);
+  const canReassign = ["admin", "manager"].includes(currentRole);
+  const canCreateInspection = ["inspector", "manager", "admin"].includes(currentRole);
   const [selectedForReassign, setSelectedForReassign] = useState<any | null>(null);
 
   const fetchLiveInspections = useCallback(async (isRefresh = false) => {
@@ -175,13 +176,15 @@ export function InspectionsPage() {
               <RefreshCw className={`size-3.5 ${refreshing ? "animate-spin" : ""}`} />
               <span>Refresh</span>
             </Button>
-            <Button
-              onClick={() => navigate("/app/inspections/new")}
-              className="h-9 gap-1.5 rounded-xl text-xs font-semibold"
-            >
-              <Plus className="size-4" />
-              <span>New Inspection</span>
-            </Button>
+            {canCreateInspection && (
+              <Button
+                onClick={() => navigate("/app/inspections/new")}
+                className="h-9 gap-1.5 rounded-xl text-xs font-semibold"
+              >
+                <Plus className="size-4" />
+                <span>New Inspection</span>
+              </Button>
+            )}
           </div>
         }
       />
@@ -228,10 +231,12 @@ export function InspectionsPage() {
           title="No inspections found"
           description="Create a new inspection session or clear your search filters."
           action={
-            <Button onClick={() => navigate("/app/inspections/new")} className="gap-1.5">
-              <Plus className="size-4" />
-              New inspection
-            </Button>
+            canCreateInspection ? (
+              <Button onClick={() => navigate("/app/inspections/new")} className="gap-1.5">
+                <Plus className="size-4" />
+                New inspection
+              </Button>
+            ) : undefined
           }
         />
       ) : (

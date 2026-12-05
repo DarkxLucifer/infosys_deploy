@@ -83,6 +83,71 @@ def prepare_inspection_report_payload(inspection: Inspection, db: Session):
 
     return insp_data, findings_data, priority_data
 
+@router.get("/reports")
+def list_organization_reports(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Lists all generated engineering & management reports in the user's organization."""
+    user_role = (current_user.role or "").lower()
+    if user_role not in ("admin", "manager", "infrastructure-manager", "infrastructure_manager", "engineer", "civil-engineer", "civil_engineer"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ACCESS_DENIED", "message": "Only Civil Engineers, Infrastructure Managers, and Administrators can access organization reports."}
+        )
+
+    reports = (
+        db.query(Report)
+        .join(Inspection, Report.inspection_id == Inspection.id)
+        .filter(Inspection.organization_id == current_user.organization_id)
+        .order_by(Report.created_at.desc())
+        .all()
+    )
+
+    items = []
+    for r in reports:
+        insp = r.inspection
+        asset = insp.asset if insp else None
+        gen_user = db.query(User).filter(User.id == r.generated_by).first() if r.generated_by else None
+        items.append({
+            "id": r.id,
+            "inspectionId": r.inspection_id,
+            "assetId": asset.id if asset else (insp.asset_id if insp else ""),
+            "assetName": asset.name if asset else "Infrastructure Asset",
+            "version": r.version,
+            "fileFormat": r.file_format,
+            "checksum": r.checksum,
+            "generatedBy": gen_user.name if gen_user else "System",
+            "inspectionStatus": insp.status if insp else "unknown",
+            "createdAt": r.created_at.isoformat() if r.created_at else None,
+            "downloadUrl": f"/api/v1/reports/{r.id}/download",
+        })
+
+    eligible_inspections = (
+        db.query(Inspection)
+        .filter(
+            Inspection.organization_id == current_user.organization_id,
+            Inspection.status.in_(["reviewed", "reported", "closed"])
+        )
+        .order_by(Inspection.created_at.desc())
+        .all()
+    )
+
+    return {
+        "reports": items,
+        "eligibleInspections": [
+            {
+                "id": i.id,
+                "assetId": i.asset_id,
+                "assetName": i.asset.name if i.asset else "Asset",
+                "status": i.status,
+                "inspectionDate": i.inspection_date.strftime("%Y-%m-%d") if i.inspection_date else None,
+            }
+            for i in eligible_inspections
+        ]
+    }
+
+
 @router.get("/inspections/{inspection_id}/reports")
 def list_reports(
     inspection_id: str,

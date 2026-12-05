@@ -42,6 +42,8 @@ import NotFoundPage from "@/pages/not-found";
 // Review Queue & Profile (Part 3)
 import ReviewQueuePage from "@/pages/review-queue";
 import ProfilePage from "@/pages/profile";
+import ReportsPage from "@/pages/reports";
+import { normalizeRole, type RoleType } from "@/lib/rules";
 
 // Core Infrastructure Views
 import { AssetsPage } from "@/components/dashboard/assets";
@@ -99,15 +101,25 @@ function RequireSession({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function RequireRole({ allowedRoles, children }: { allowedRoles: RoleType[]; children: ReactNode }) {
+  const { user } = useAuth();
+  if (!user) return <Navigate to="/login" replace />;
+  const role = normalizeRole(user.role);
+  if (!allowedRoles.includes(role)) {
+    return <Navigate to="/access-denied" replace />;
+  }
+  return <>{children}</>;
+}
+
 function DashboardRoleDispatcher() {
   const { user } = useAuth();
   if (!user) return <Navigate to="/login" replace />;
 
-  const role = user.role;
+  const role = normalizeRole(user.role);
 
   if (role === "inspector") return <InspectorDashboard />;
   if (role === "manager") return <InfrastructureManagerDashboard />;
-  if (role === "maintenance" || (role as string) === "maintenance-engineer") return <MaintenanceEngineerDashboard />;
+  if (role === "maintenance") return <MaintenanceEngineerDashboard />;
   if (role === "admin") return <AdministratorDashboard />;
   return <CivilEngineerDashboard />;
 }
@@ -240,27 +252,32 @@ export default function App() {
           >
             <Route index element={<Navigate to="/app/dashboard" replace />} />
             <Route path="dashboard" element={<DashboardRoleDispatcher />} />
-            <Route path="review" element={<ReviewQueuePage />} />
-            <Route path="review/:id" element={<AnalysisDetailPage />} />
-            <Route path="analysis/:id" element={<AnalysisDetailPage />} />
-            <Route path="maintenance" element={<MaintenancePage />} />
-            <Route path="maintenance/:id" element={<MaintenancePage />} />
+            <Route path="review" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><ReviewQueuePage /></RequireRole>} />
+            <Route path="review/:id" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><AnalysisDetailPage /></RequireRole>} />
+            <Route path="analysis/:id" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><AnalysisDetailPage /></RequireRole>} />
+            <Route path="maintenance" element={<RequireRole allowedRoles={["maintenance", "manager", "admin"]}><MaintenancePage /></RequireRole>} />
+            <Route path="maintenance/:id" element={<RequireRole allowedRoles={["maintenance", "manager", "admin"]}><MaintenancePage /></RequireRole>} />
             <Route path="assets" element={<AssetsPage />} />
             <Route path="assets/:id" element={<AssetDetailRoute />} />
-            <Route path="inspections" element={<InspectionsPage />} />
-            <Route path="inspections/new" element={<InspectionNewPage />} />
-            <Route path="inspections/:id" element={<InspectionDetailPage />} />
+            <Route path="inspections" element={<RequireRole allowedRoles={["inspector", "engineer", "manager", "admin"]}><InspectionsPage /></RequireRole>} />
+            <Route path="inspections/new" element={<RequireRole allowedRoles={["inspector", "manager", "admin"]}><InspectionNewPage /></RequireRole>} />
+            <Route path="inspections/:id" element={<RequireRole allowedRoles={["inspector", "engineer", "manager", "admin"]}><InspectionDetailPage /></RequireRole>} />
+            <Route path="reports" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><ReportsPage /></RequireRole>} />
             <Route path="notifications" element={<NotificationsCenter />} />
             <Route path="map" element={<DamageMapPage />} />
             <Route path="analytics" element={<DamageAnalyticsPage />} />
             <Route path="profile" element={<ProfilePage />} />
 
             {/* Direct role shortcuts */}
-            <Route path="inspector" element={<InspectorDashboard />} />
-            <Route path="engineer" element={<CivilEngineerDashboard />} />
-            <Route path="manager" element={<InfrastructureManagerDashboard />} />
-            <Route path="maintenance-console" element={<MaintenanceEngineerDashboard />} />
-            <Route path="admin" element={<AdministratorDashboard />} />
+            <Route path="inspector" element={<RequireRole allowedRoles={["inspector", "admin"]}><InspectorDashboard /></RequireRole>} />
+            <Route path="engineer" element={<RequireRole allowedRoles={["engineer", "admin"]}><CivilEngineerDashboard /></RequireRole>} />
+            <Route path="manager" element={<RequireRole allowedRoles={["manager", "admin"]}><InfrastructureManagerDashboard /></RequireRole>} />
+            <Route path="maintenance-console" element={<RequireRole allowedRoles={["maintenance", "admin"]}><MaintenanceEngineerDashboard /></RequireRole>} />
+            <Route path="admin" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/users" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/models" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/audit" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/health" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
           </Route>
 
           {/* Backward compatibility for /dashboard/* redirecting to /app/* */}
@@ -273,25 +290,30 @@ export default function App() {
             }
           >
             <Route index element={<DashboardRoleDispatcher />} />
-            <Route path="review" element={<ReviewQueuePage />} />
-            <Route path="review/:id" element={<AnalysisDetailPage />} />
-            <Route path="analysis/:id" element={<AnalysisDetailPage />} />
-            <Route path="maintenance" element={<MaintenancePage />} />
-            <Route path="maintenance/:id" element={<MaintenancePage />} />
+            <Route path="review" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><ReviewQueuePage /></RequireRole>} />
+            <Route path="review/:id" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><AnalysisDetailPage /></RequireRole>} />
+            <Route path="analysis/:id" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><AnalysisDetailPage /></RequireRole>} />
+            <Route path="maintenance" element={<RequireRole allowedRoles={["maintenance", "manager", "admin"]}><MaintenancePage /></RequireRole>} />
+            <Route path="maintenance/:id" element={<RequireRole allowedRoles={["maintenance", "manager", "admin"]}><MaintenancePage /></RequireRole>} />
             <Route path="assets" element={<AssetsPage />} />
             <Route path="assets/:id" element={<AssetDetailRoute />} />
-            <Route path="inspections" element={<InspectionsPage />} />
-            <Route path="inspections/new" element={<InspectionNewPage />} />
-            <Route path="inspections/:id" element={<InspectionDetailPage />} />
+            <Route path="inspections" element={<RequireRole allowedRoles={["inspector", "engineer", "manager", "admin"]}><InspectionsPage /></RequireRole>} />
+            <Route path="inspections/new" element={<RequireRole allowedRoles={["inspector", "manager", "admin"]}><InspectionNewPage /></RequireRole>} />
+            <Route path="inspections/:id" element={<RequireRole allowedRoles={["inspector", "engineer", "manager", "admin"]}><InspectionDetailPage /></RequireRole>} />
+            <Route path="reports" element={<RequireRole allowedRoles={["engineer", "manager", "admin"]}><ReportsPage /></RequireRole>} />
             <Route path="notifications" element={<NotificationsCenter />} />
             <Route path="map" element={<DamageMapPage />} />
             <Route path="analytics" element={<DamageAnalyticsPage />} />
             <Route path="profile" element={<ProfilePage />} />
-            <Route path="inspector" element={<InspectorDashboard />} />
-            <Route path="engineer" element={<CivilEngineerDashboard />} />
-            <Route path="manager" element={<InfrastructureManagerDashboard />} />
-            <Route path="maintenance-console" element={<MaintenanceEngineerDashboard />} />
-            <Route path="admin" element={<AdministratorDashboard />} />
+            <Route path="inspector" element={<RequireRole allowedRoles={["inspector", "admin"]}><InspectorDashboard /></RequireRole>} />
+            <Route path="engineer" element={<RequireRole allowedRoles={["engineer", "admin"]}><CivilEngineerDashboard /></RequireRole>} />
+            <Route path="manager" element={<RequireRole allowedRoles={["manager", "admin"]}><InfrastructureManagerDashboard /></RequireRole>} />
+            <Route path="maintenance-console" element={<RequireRole allowedRoles={["maintenance", "admin"]}><MaintenanceEngineerDashboard /></RequireRole>} />
+            <Route path="admin" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/users" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/models" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/audit" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
+            <Route path="admin/health" element={<RequireRole allowedRoles={["admin"]}><AdministratorDashboard /></RequireRole>} />
           </Route>
 
           {/* 404 Catch-All */}

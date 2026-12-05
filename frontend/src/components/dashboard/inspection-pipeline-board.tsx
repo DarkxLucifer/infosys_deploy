@@ -3,6 +3,8 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Layers, RefreshCw, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { FEATURES } from "@/lib/features";
+import { normalizeRole } from "@/lib/rules";
+import { useAuth } from "@/store/auth-context";
 
 interface PipelineCounts {
   images_uploaded: number;
@@ -16,6 +18,8 @@ interface PipelineCounts {
 }
 
 export function InspectionPipelineBoard() {
+  const { user } = useAuth();
+  const canCreateInspection = ["inspector", "manager", "admin"].includes(normalizeRole(user?.role));
   const [counts, setCounts] = useState<PipelineCounts | null>(null);
   const [lastFetchTime, setLastFetchTime] = useState<number>(Date.now());
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -110,7 +114,7 @@ export function InspectionPipelineBoard() {
         {totalActive === 0 ? (
           <div className="text-center py-8 space-y-3">
             <p className="text-sm font-medium text-muted-foreground">No inspections in progress.</p>
-            {FEATURES.inspectionCreate && (
+            {FEATURES.inspectionCreate && canCreateInspection && (
               <Link
                 to="/app/inspections/new"
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"

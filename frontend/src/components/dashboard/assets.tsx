@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ScanLine, MapPin, Loader2, Navigation, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
+import { normalizeRole } from "@/lib/rules";
 import { useAuth } from "@/store/auth-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,10 +65,9 @@ export function AssetsPage() {
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
   const [selectedAssetForAssign, setSelectedAssetForAssign] = useState<string>("");
 
-  const canAssign = useMemo(() => {
-    const role = (authUser?.role || "").toLowerCase();
-    return ["admin", "manager", "engineer", "civil-engineer", "lead_inspector"].includes(role);
-  }, [authUser]);
+  const currentRole = normalizeRole(authUser?.role);
+  const canAssign = useMemo(() => ["admin", "manager"].includes(currentRole), [currentRole]);
+  const canRegisterAsset = useMemo(() => ["inspector", "manager", "admin"].includes(currentRole), [currentRole]);
 
   const fetchLiveAssets = async () => {
     try {
@@ -142,10 +142,12 @@ export function AssetsPage() {
                 Assign Asset to Inspector
               </Button>
             )}
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="size-4" />
-              Register asset
-            </Button>
+            {canRegisterAsset && (
+              <Button onClick={() => setDialogOpen(true)}>
+                <Plus className="size-4" />
+                Register asset
+              </Button>
+            )}
           </div>
         }
       />
@@ -184,10 +186,12 @@ export function AssetsPage() {
           title="No assets match this filter"
           description="Try a different search term, or register a new asset to add it to the register."
           action={
-            <Button onClick={() => setDialogOpen(true)}>
-              <Plus className="size-4" />
-              Register asset
-            </Button>
+            canRegisterAsset ? (
+              <Button onClick={() => setDialogOpen(true)}>
+                <Plus className="size-4" />
+                Register asset
+              </Button>
+            ) : undefined
           }
         />
       ) : (

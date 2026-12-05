@@ -2492,6 +2492,18 @@ export const apiService = {
     return res.json();
   },
 
+  async getAllReports(): Promise<{ reports: any[]; eligibleInspections: any[] }> {
+    const res = await fetch(`${API_BASE_URL}/reports`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.detail?.message || errData.detail || "Failed to load reports");
+    }
+    return res.json();
+  },
+
   async getInspectionReports(inspectionId: string): Promise<any[]> {
     const res = await fetch(`${API_BASE_URL}/inspections/${inspectionId}/reports`, {
       headers: authHeaders(),

@@ -40,15 +40,15 @@ export const FEATURES: FeatureFlags = {
   profile: true,
 
   damageMap: true,
-  maintenanceRoute: false,
-  reportsRoute: false,
-  adminUsersRoute: false,
-  adminModelsRoute: false,
-  adminAuditRoute: false,
-  adminHealthRoute: false,
-  assetCreateEdit: false,
-  inspectionCreate: false,
-  engineerReviewScreen: false,
+  maintenanceRoute: true,
+  reportsRoute: true,
+  adminUsersRoute: true,
+  adminModelsRoute: true,
+  adminAuditRoute: true,
+  adminHealthRoute: true,
+  assetCreateEdit: true,
+  inspectionCreate: true,
+  engineerReviewScreen: true,
 
   supportEmailSet: true, // support@infrascan.ai
   googleOAuth: false,    // Config-gated: only rendered if configured

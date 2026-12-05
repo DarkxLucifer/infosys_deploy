@@ -2,6 +2,7 @@ import { useState } from "react";
 import { User, ShieldCheck, Lock, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/store/auth-context";
 import { useTheme } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
+import { normalizeRole } from "@/lib/rules";
 
 export default function ProfilePage() {
   const { user } = useAuth();
@@ -22,25 +23,27 @@ export default function ProfilePage() {
     setNewPassword("");
   };
 
+  const currentRole = normalizeRole(user?.role);
+
   const displayRoleLabel =
-    user?.role === "engineer"
+    currentRole === "engineer"
       ? "Civil Engineer"
-      : user?.role === "inspector"
+      : currentRole === "inspector"
       ? "Infrastructure Inspector"
-      : user?.role === "manager"
+      : currentRole === "manager"
       ? "Infrastructure Manager"
-      : user?.role === "maintenance"
+      : currentRole === "maintenance"
       ? "Maintenance Engineer"
       : "Administrator";
 
   const displayRoleDescription =
-    user?.role === "inspector"
+    currentRole === "inspector"
       ? "Plan visits, capture and upload images, track what is waiting for review"
-      : user?.role === "engineer"
+      : currentRole === "engineer"
       ? "Review findings, verify geometry, confirm priorities, sign off reports"
-      : user?.role === "maintenance"
+      : currentRole === "maintenance"
       ? "Work order execution, repair scheduling, follow-up inspections"
-      : user?.role === "manager"
+      : currentRole === "manager"
       ? "Asset condition oversight, maintenance priorities, damage trends and hotspots"
       : "Users, models, audit logs and platform health";
 
