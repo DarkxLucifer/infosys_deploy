@@ -1223,12 +1223,31 @@ def list_inspection_images(
         InspectionImage.is_deleted == False
     ).order_by(InspectionImage.created_at).all()
 
+    img_ids = [img.id for img in images]
+    proc_run_map: Dict[str, ImageProcessingRun] = {}
+    ai_det_map: Dict[str, Detection] = {}
+    if img_ids:
+        for pr in (
+            db.query(ImageProcessingRun)
+            .filter(ImageProcessingRun.image_id.in_(img_ids))
+            .order_by(desc(ImageProcessingRun.created_at))
+            .all()
+        ):
+            if pr.image_id not in proc_run_map:
+                proc_run_map[pr.image_id] = pr
+        if not is_mgmt:
+            for det in (
+                db.query(Detection)
+                .filter(Detection.image_id.in_(img_ids), Detection.source == "ai_model")
+                .all()
+            ):
+                if det.image_id not in ai_det_map:
+                    ai_det_map[det.image_id] = det
+
     items = []
 
     for img in images:
-        proc_run = db.query(ImageProcessingRun).filter(
-            ImageProcessingRun.image_id == img.id
-        ).order_by(desc(ImageProcessingRun.created_at)).first()
+        proc_run = proc_run_map.get(img.id)
 
         rfdetr_file = find_stored_file("rfdetr", f"{img.id}.jpg") or os.path.join(RFDETR_DIR, f"{img.id}.jpg")
         has_rfdetr = bool(rfdetr_file and os.path.exists(rfdetr_file))
@@ -1251,7 +1270,7 @@ def list_inspection_images(
             thumb_preview = f"/api/v1/images/{img.id}/file?variant=rfdetr&v={img.sha256[:10] if img.sha256 else ''}"
         else:
             default_preview = f"/api/v1/images/{img.id}/file?variant=processed"
-            thumb_preview = f"/api/v1/images/{img.id}/file?variant=processed&v={img.sha256[:10] if img.sha256 else ''}"
+            thumb_preview = f"/api/v1/images/{img.id}/file?variant=thumbnail&v={img.sha256[:10] if img.sha256 else ''}"
 
         item = {
             "id": img.id,
@@ -1288,17 +1307,19 @@ def list_inspection_images(
 
         # Role isolation: Managers & Maintenance never see quality reports or intermediate processed copies
         if not is_mgmt:
-            item["qualityReport"] = img.quality_report
-            item["quality_report"] = img.quality_report
-            if img.quality_report and isinstance(img.quality_report, dict):
-                item["aiClassification"] = img.quality_report.get("ai_classification")
-                item["ai_classification"] = img.quality_report.get("ai_classification")
+            # Strip heavy per-pixel geometry coordinate arrays from list payload (full arrays remain in /details)
+            qr_raw = img.quality_report
+            if isinstance(qr_raw, dict):
+                qr_slim = dict(qr_raw)
+                cg = qr_slim.get("crack_geometry")
+                if isinstance(cg, dict) and "cracks" in cg:
+                    qr_slim["crack_geometry"] = {k: v for k, v in cg.items() if k != "cracks"}
+                item["qualityReport"] = qr_slim
+                item["aiClassification"] = qr_raw.get("ai_classification")
+            else:
+                item["qualityReport"] = qr_raw
 
-            # Also check Detection table for ai_model detections
-            ai_det = db.query(Detection).filter(
-                Detection.image_id == img.id,
-                Detection.source == "ai_model"
-            ).first()
+            ai_det = ai_det_map.get(img.id)
             if ai_det:
                 item["aiDetection"] = {
                     "id": ai_det.id,
@@ -1313,79 +1334,14 @@ def list_inspection_images(
                 item["processingRun"] = {
                     "status": proc_run.status,
                     "profile": proc_run.profile,
-                    "steps": proc_run.steps,
                     "metrics_before": proc_run.metrics_before,
                     "metrics_after": proc_run.metrics_after,
                     "processed_sha256": proc_run.processed_sha256
                 }
 
-        # Stage 2 on-demand RF-DETR (primary) & UNet (fallback/measurement) checks
         ai_clf = item.get("aiClassification")
         p_crack = float(ai_clf.get("crack_probability", 0.0)) if isinstance(ai_clf, dict) else 0.0
         thresh = float(ai_clf.get("threshold", 0.80)) if isinstance(ai_clf, dict) else 0.80
-        if p_crack >= thresh:
-            proc_target = img.processed_path if (img.processed_path and os.path.exists(img.processed_path)) else img.original_path
-            if proc_target and os.path.exists(proc_target):
-                # On-demand RF-DETR
-                if not has_rfdetr:
-                    try:
-                        from app.services.rfdetr_detector import get_rfdetr_detector
-                        rfdetr_detector = get_rfdetr_detector()
-                        rfdetr_thumb_path = os.path.join(THUMBNAIL_DIR, f"{img.id}_rfdetr.jpg")
-                        rfdetr_res = rfdetr_detector.detect(
-                            image_input=proc_target,
-                            threshold=0.20,
-                            save_annotated_path=rfdetr_file,
-                            save_thumbnail_path=rfdetr_thumb_path,
-                            resnet_confidence=p_crack
-                        )
-                        qr = dict(img.quality_report or {})
-                        qr["rfdetr_detection"] = rfdetr_res
-                        if rfdetr_res and rfdetr_res.get("has_defect"):
-                            qr["active_stage2_model"] = "rfdetr"
-                            qr["model_fallback"] = False
-                            has_rfdetr = os.path.exists(rfdetr_file)
-                        else:
-                            qr["active_stage2_model"] = "unet_fallback"
-                            qr["model_fallback"] = True
-                        img.quality_report = qr
-                        db.commit()
-                        item["hasRfdetr"] = has_rfdetr
-                        item["has_rfdetr"] = has_rfdetr
-                        if has_rfdetr and not qr.get("model_fallback"):
-                            item["rfdetrUrl"] = f"/api/v1/images/{img.id}/file?variant=rfdetr"
-                    except Exception as rfdetr_err:
-                        logger.warning("On-demand RF-DETR generation error in list_inspection_images for %s: %s", img.id, rfdetr_err)
-
-                # On-demand UNet
-                if not has_unet:
-                    try:
-                        from app.services.unet_segmentor import get_unet_segmentor
-                        segmentor = get_unet_segmentor()
-                        unet_mask_path = os.path.join(UNET_DIR, f"{img.id}_mask.png")
-                        mm_scale = img.calibration.get("mm_per_pixel") if (img.calibration and isinstance(img.calibration, dict)) else None
-                        unet_res = segmentor.segment(
-                            image_input=proc_target,
-                            threshold=0.5,
-                            save_overlay_path=unet_file,
-                            save_mask_path=unet_mask_path,
-                            mm_per_pixel=mm_scale
-                        )
-                        qr = dict(img.quality_report or {})
-                        qr["unet_segmentation"] = unet_res
-                        img.quality_report = qr
-                        db.commit()
-                        has_unet = os.path.exists(unet_file)
-                        item["hasUnet"] = has_unet
-                        item["has_unet"] = has_unet
-                        if has_unet:
-                            item["unetUrl"] = f"/api/v1/images/{img.id}/file?variant=unet"
-                            item["unetMaskUrl"] = f"/api/v1/images/{img.id}/file?variant=mask"
-                            if not has_rfdetr or qr.get("model_fallback"):
-                                item["previewUrl"] = f"/api/v1/images/{img.id}/file?variant=unet"
-                                item["annotatedUrl"] = f"/api/v1/images/{img.id}/file?variant=unet"
-                    except Exception as unet_err:
-                        logger.warning("On-demand UNet generation error in list_inspection_images for %s: %s", img.id, unet_err)
 
         if p_crack >= thresh:
             rfdetr_det = (img.quality_report.get("rfdetr_detection") if (img.quality_report and isinstance(img.quality_report, dict)) else None) or (ai_clf.get("rfdetr_detection") if isinstance(ai_clf, dict) else None)
@@ -1393,7 +1349,7 @@ def list_inspection_images(
             model_fallback = bool(img.quality_report.get("model_fallback") if isinstance(img.quality_report, dict) else (ai_clf.get("model_fallback") if isinstance(ai_clf, dict) else (not (rfdetr_det and rfdetr_det.get("has_defect")))))
             yolo_det = (img.quality_report.get("yolo_detection") if (img.quality_report and isinstance(img.quality_report, dict)) else None) or (ai_clf.get("yolo_detection") if isinstance(ai_clf, dict) else None)
             unet_seg = (img.quality_report.get("unet_segmentation") if (img.quality_report and isinstance(img.quality_report, dict)) else None) or (ai_clf.get("unet_segmentation") if isinstance(ai_clf, dict) else None)
-            crack_geo = (img.quality_report.get("crack_geometry") if (img.quality_report and isinstance(img.quality_report, dict)) else None) or (ai_clf.get("crack_geometry") if isinstance(ai_clf, dict) else None)
+            crack_geo = (item.get("qualityReport", {}).get("crack_geometry") if isinstance(item.get("qualityReport"), dict) else None) or (ai_clf.get("crack_geometry") if isinstance(ai_clf, dict) else None)
         else:
             rfdetr_det = None
             active_stage2_model = "none"
@@ -1403,23 +1359,15 @@ def list_inspection_images(
             crack_geo = None
 
         item["rfdetrDetection"] = rfdetr_det
-        item["rfdetr_detection"] = rfdetr_det
         item["activeStage2Model"] = active_stage2_model
-        item["active_stage2_model"] = active_stage2_model
         item["modelFallback"] = model_fallback
-        item["model_fallback"] = model_fallback
         item["yoloDetection"] = yolo_det
-        item["yolo_detection"] = yolo_det
         item["unetSegmentation"] = unet_seg
-        item["unet_segmentation"] = unet_seg
         item["hasGeometry"] = bool(crack_geo)
-        item["has_geometry"] = bool(crack_geo)
         item["crackGeometry"] = crack_geo
-        item["crack_geometry"] = crack_geo
         img_qr = img.quality_report if (img.quality_report and isinstance(img.quality_report, dict)) else {}
         dmg_assess = img_qr.get("damage_assessment") or (crack_geo.get("summary", {}).get("damage_assessment") if crack_geo else None)
         item["damageAssessment"] = dmg_assess
-        item["damage_assessment"] = dmg_assess
         if crack_geo:
             item["geometryUrl"] = f"/api/v1/images/{img.id}/file?variant=geometry"
 
@@ -2039,10 +1987,11 @@ def get_image_file_variant(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Requested image variant not found on disk")
 
     media_type = "image/png" if target_path.lower().endswith(".png") else "image/jpeg"
+    cache_header = "no-cache, must-revalidate" if refresh else "private, max-age=3600"
     return FileResponse(
         target_path,
         media_type=media_type,
-        headers={"Cache-Control": "no-cache, must-revalidate"}
+        headers={"Cache-Control": cache_header}
     )
 
 

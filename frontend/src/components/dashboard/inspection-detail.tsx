@@ -332,19 +332,19 @@ export function InspectionDetailPage() {
     }
     try {
       setBlockedMessage(null);
-      const realInsp = await api.getInspection(id).catch((err: any) => {
-        if (
-          err.message?.includes("UNREVIEWED_ACCESS_BLOCKED") ||
-          err.message?.includes("in review") ||
-          err.message?.includes("Maintenance Engineers")
-        ) {
-          setBlockedMessage(
-            "This inspection is currently in review. Maintenance Engineers can only access inspection data after certified engineering sign-off."
-          );
-        }
-        return null;
-      });
-      const [realImages, realDets] = await Promise.all([
+      const [realInsp, realImages, realDets] = await Promise.all([
+        api.getInspection(id).catch((err: any) => {
+          if (
+            err.message?.includes("UNREVIEWED_ACCESS_BLOCKED") ||
+            err.message?.includes("in review") ||
+            err.message?.includes("Maintenance Engineers")
+          ) {
+            setBlockedMessage(
+              "This inspection is currently in review. Maintenance Engineers can only access inspection data after certified engineering sign-off."
+            );
+          }
+          return null;
+        }),
         api.getInspectionImages(id).catch(() => ({ items: [] })),
         api.getInspectionDetections(id).catch(() => ({ items: [] })),
       ]);
@@ -1253,6 +1253,8 @@ export function InspectionDetailPage() {
                             <img
                               src={imgSrc}
                               alt={img.filename}
+                              loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-cover transition-transform group-hover:scale-105 duration-300"
                             />
 
