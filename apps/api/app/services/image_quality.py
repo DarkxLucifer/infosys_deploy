@@ -988,18 +988,24 @@ def preprocess_image(
         "note": "Measurements use the original image"
     }
 
-    # Encode processed image to standard 8-bit PNG
-    proc_pil = Image.fromarray(np_img)
-    proc_buffer = io.BytesIO()
-    proc_pil.save(proc_buffer, format="PNG", optimize=True)
-    processed_png_bytes = proc_buffer.getvalue()
+    # Encode processed image to standard 8-bit PNG (fast C++ level-1 compression)
+    bgr_img = cv2.cvtColor(np_img, cv2.COLOR_RGB2BGR)
+    ok_png, png_buf = cv2.imencode(".png", bgr_img, [int(cv2.IMWRITE_PNG_COMPRESSION), 1])
+    if ok_png:
+        processed_png_bytes = png_buf.tobytes()
+    else:
+        proc_pil = Image.fromarray(np_img)
+        proc_buffer = io.BytesIO()
+        proc_pil.save(proc_buffer, format="PNG")
+        processed_png_bytes = proc_buffer.getvalue()
 
-    # Generate 256x256 thumbnail
-    thumb_pil = proc_pil.copy()
-    thumb_pil.thumbnail((256, 256), Image.Resampling.LANCZOS)
-    thumb_buffer = io.BytesIO()
-    thumb_pil.save(thumb_buffer, format="JPEG", quality=85)
-    thumbnail_jpg_bytes = thumb_buffer.getvalue()
+    # Generate 256x256 thumbnail (fast OpenCV resize + JPEG encode)
+    scale_thumb = min(256.0 / max(1, proc_w), 256.0 / max(1, proc_h), 1.0)
+    tw = max(1, int(round(proc_w * scale_thumb)))
+    th = max(1, int(round(proc_h * scale_thumb)))
+    thumb_bgr = cv2.resize(bgr_img, (tw, th), interpolation=cv2.INTER_AREA)
+    ok_jpg, jpg_buf = cv2.imencode(".jpg", thumb_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+    thumbnail_jpg_bytes = jpg_buf.tobytes() if ok_jpg else b""
 
     total_duration_ms = round((time.time() - start_time) * 1000, 2)
 

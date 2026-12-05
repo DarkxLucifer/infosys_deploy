@@ -41,11 +41,22 @@ _ALL_8_OFFSETS = [
 ]
 
 
-def compute_skeleton_centerline(skel_bool: np.ndarray) -> Tuple[float, int, List[List[int]], List[List[int]]]:
+_NEIGHBOR_KERNEL = np.array(
+    [[1, 1, 1],
+     [1, 0, 1],
+     [1, 1, 1]],
+    dtype=np.uint8,
+)
+
+
+def compute_skeleton_centerline(
+    skel_bool: np.ndarray,
+    offset_x: int = 0,
+    offset_y: int = 0,
+) -> Tuple[float, int, List[List[int]], List[List[int]]]:
     """
-    Computes exact centerline length by traversing the skeleton pixel graph:
+    Computes exact centerline length by traversing the skeleton pixel graph (vectorized):
     - Distinguishes orthogonal (1.0) and diagonal (sqrt(2)) pixel steps.
-    - Does NOT use bounding-box diagonals or simple Manhattan counts.
     - Detects bifurcation / branch junction points (degree >= 3).
     - Subsamples centerline points for frontend vector rendering.
     """
@@ -54,31 +65,34 @@ def compute_skeleton_centerline(skel_bool: np.ndarray) -> Tuple[float, int, List
     if n_pixels == 0:
         return 0.0, 0, [], []
     if n_pixels == 1:
-        return 1.0, 0, [], [[int(c_idx[0]), int(r_idx[0])]]
+        return 1.0, 0, [], [[int(c_idx[0]) + offset_x, int(r_idx[0]) + offset_y]]
 
-    skel_set = set(zip(r_idx, c_idx))
-    total_length = 0.0
-    branch_count = 0
-    branch_points = []
+    skel_u8 = skel_bool.astype(np.uint8)
 
-    for r, c in zip(r_idx, c_idx):
-        # 8-neighbor count
-        nbr_count = sum(1 for dr, dc in _ALL_8_OFFSETS if (r + dr, c + dc) in skel_set)
-        if nbr_count >= 3:
-            branch_count += 1
-            branch_points.append([int(c), int(r)])
+    # Vectorized 8-neighbor count via filter2D
+    nbr_map = cv2.filter2D(skel_u8, cv2.CV_16U, _NEIGHBOR_KERNEL, borderType=cv2.BORDER_CONSTANT)
+    branch_mask = skel_bool & (nbr_map >= 3)
+    br_r, br_c = np.where(branch_mask)
+    branch_count = int(len(br_r))
+    branch_points = [[int(c) + offset_x, int(r) + offset_y] for r, c in zip(br_r, br_c)]
 
-        # Edge length integration
-        for dr, dc, weight in _FORWARD_EDGE_OFFSETS:
-            if (r + dr, c + dc) in skel_set:
-                total_length += weight
+    # Vectorized undirected edge counting using the 4 forward offsets:
+    # (0, 1) -> 1.0, (1, 0) -> 1.0, (1, 1) -> sqrt(2), (1, -1) -> sqrt(2)
+    h_edges = int(np.count_nonzero(skel_bool[:, :-1] & skel_bool[:, 1:]))
+    v_edges = int(np.count_nonzero(skel_bool[:-1, :] & skel_bool[1:, :]))
+    d1_edges = int(np.count_nonzero(skel_bool[:-1, :-1] & skel_bool[1:, 1:]))
+    d2_edges = int(np.count_nonzero(skel_bool[:-1, 1:] & skel_bool[1:, :-1]))
 
+    total_length = float(h_edges + v_edges) + SQRT2 * float(d1_edges + d2_edges)
     if total_length == 0.0:
         total_length = float(n_pixels)
 
     # Subsample skeleton points for efficient frontend rendering (max 100 points)
     step = max(1, n_pixels // 80)
-    subsampled = [[int(c_idx[k]), int(r_idx[k])] for k in range(0, n_pixels, step)]
+    subsampled = [
+        [int(c_idx[k]) + offset_x, int(r_idx[k]) + offset_y]
+        for k in range(0, n_pixels, step)
+    ]
 
     return round(float(total_length), 2), branch_count, branch_points, subsampled
 
@@ -385,10 +399,7 @@ def extract_crack_geometry(
 
     for idx, (label_id, area_val) in enumerate(candidate_labels):
         crack_id = f"CR-{idx + 1:03d}"
-        
-        # Component binary mask
-        comp_mask = (labels == label_id).astype(np.uint8) * 255
-        
+
         # Bounding box & Centroid
         x = int(stats[label_id, cv2.CC_STAT_LEFT])
         y = int(stats[label_id, cv2.CC_STAT_TOP])
@@ -397,9 +408,18 @@ def extract_crack_geometry(
         cx = round(float(centroids[label_id][0]), 1)
         cy = round(float(centroids[label_id][1]), 1)
 
+        # Crop to bounding box with 1px padding for 100x+ faster skeletonize, EDT, and contours
+        x0 = max(0, x - 1)
+        y0 = max(0, y - 1)
+        x1 = min(actual_w, x + w + 1)
+        y1 = min(actual_h, y + h + 1)
+        comp_mask = (labels[y0:y1, x0:x1] == label_id).astype(np.uint8) * 255
+
         # Skeletonization & Centerline Length
         skel = skeletonize(comp_mask > 0)
-        length_px, branch_count, branch_points, skel_points = compute_skeleton_centerline(skel)
+        length_px, branch_count, branch_points, skel_points = compute_skeleton_centerline(
+            skel, offset_x=x0, offset_y=y0
+        )
         total_crack_length_px += length_px
 
         # Crack Width via Distance Transform
@@ -408,8 +428,12 @@ def extract_crack_geometry(
 
         # Dominant Orientation via PCA
         coords_rc = np.argwhere(comp_mask > 0)
-        # Flip to (x, y) coordinates for PCA
-        coords_xy = np.column_stack([coords_rc[:, 1], coords_rc[:, 0]]) if len(coords_rc) > 0 else np.empty((0, 2))
+        # Flip to (x, y) coordinates in full-image space for PCA
+        coords_xy = (
+            np.column_stack([coords_rc[:, 1] + x0, coords_rc[:, 0] + y0])
+            if len(coords_rc) > 0
+            else np.empty((0, 2))
+        )
         orientation_deg = compute_orientation_pca(coords_xy)
 
         # Perimeter & Simplified Contour Polygon
@@ -419,7 +443,7 @@ def extract_crack_geometry(
             # Simplify polygon for web visualization
             epsilon = max(1.0, cv2.arcLength(contours[0], True) * 0.005)
             approx = cv2.approxPolyDP(contours[0], epsilon, True)
-            contour_poly = [[int(pt[0][0]), int(pt[0][1])] for pt in approx]
+            contour_poly = [[int(pt[0][0]) + x0, int(pt[0][1]) + y0] for pt in approx]
         else:
             perimeter_px = 0.0
             contour_poly = []

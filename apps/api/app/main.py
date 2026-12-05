@@ -159,6 +159,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("YOLO initialization skipped in lifespan: %s", e)
 
+    # Preload Explainable AI service at startup
+    try:
+        from app.services.explainable_ai import get_xai_service
+        xai_svc = get_xai_service()
+        logger.info("Explainable AI Service initialized at startup: loaded=%s, device=%s", xai_svc.is_loaded, xai_svc.device)
+    except Exception as e:
+        logger.warning("XAI initialization skipped in lifespan: %s", e)
+
     yield
 
 
@@ -264,7 +272,10 @@ if dist_dir:
         target_file = dist_dir / full_path
         if full_path and target_file.is_file():
             return FileResponse(target_file)
-        return FileResponse(dist_dir / "index.html")
+        return FileResponse(
+            dist_dir / "index.html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 else:
     @app.get("/")
     def root():
