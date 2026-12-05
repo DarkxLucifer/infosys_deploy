@@ -29,8 +29,8 @@ export interface AuthContextType {
   accessToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (email: string, pass: string, rememberDevice?: boolean) => Promise<{ success: boolean; mfaRequired?: boolean; mfaTicket?: string; error?: string }>;
-  loginWithGoogle: (code: string, redirectUri: string) => Promise<{ success: boolean; error?: string }>;
+  login: (email: string, pass: string, rememberDevice?: boolean) => Promise<{ success: boolean; role?: RoleType; mfaRequired?: boolean; mfaTicket?: string; error?: string }>;
+  loginWithGoogle: (code: string, redirectUri: string) => Promise<{ success: boolean; role?: RoleType; error?: string }>;
   verifyMfa: (code: string, mfaTicket: string) => Promise<{ success: boolean; error?: string }>;
   logout: (reason?: string) => Promise<void>;
   // Session timeout state
@@ -178,12 +178,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, 5000);
 
+    // Silent access token refresh every 12 minutes (before 15m expiry) while active
+    const refreshInterval = setInterval(async () => {
+      try {
+        const res = await fetch("/api/v1/auth/refresh", {
+          method: "POST",
+          credentials: "include",
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.accessToken) {
+            setAccessToken(data.accessToken);
+            setAuthToken(data.accessToken);
+          }
+        }
+      } catch {
+        // ignore transient refresh failure
+      }
+    }, 12 * 60 * 1000);
+
     return () => {
       window.removeEventListener("mousemove", handleActivity);
       window.removeEventListener("keydown", handleActivity);
       window.removeEventListener("click", handleActivity);
       window.removeEventListener("scroll", handleActivity);
       clearInterval(interval);
+      clearInterval(refreshInterval);
     };
   }, [user, showTimeoutWarning]);
 
@@ -222,7 +242,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     email: string,
     pass: string,
     rememberDevice = false
-  ): Promise<{ success: boolean; mfaRequired?: boolean; mfaTicket?: string; error?: string }> => {
+  ): Promise<{ success: boolean; role?: RoleType; mfaRequired?: boolean; mfaTicket?: string; error?: string }> => {
     try {
       const res = await fetch("/api/v1/auth/login", {
         method: "POST",
@@ -242,13 +262,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: message };
       }
 
+      const normalizedRole = normalizeRole(data.user.role || "inspector");
       setAccessToken(data.accessToken);
       setAuthToken(data.accessToken);
       setUser({
         id: data.user.id,
         name: data.user.name,
         email: data.user.email,
-        role: normalizeRole(data.user.role || "inspector"),
+        role: normalizedRole,
         organizationName: data.user.organizationName || "InfraScan Authority",
         organizationId: data.user.organizationId || "",
         status: data.user.status || "active",
@@ -256,7 +277,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       lastActivityRef.current = Date.now();
       sessionStartRef.current = Date.now();
-      return { success: true };
+      return { success: true, role: normalizedRole };
     } catch {
       return { success: false, error: "Network error connecting to authentication service." };
     }
@@ -265,7 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const loginWithGoogle = async (
     code: string,
     redirectUri: string
-  ): Promise<{ success: boolean; error?: string }> => {
+  ): Promise<{ success: boolean; role?: RoleType; error?: string }> => {
     try {
       const res = await fetch("/api/v1/auth/google/callback", {
         method: "POST",
@@ -280,13 +301,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { success: false, error: message };
       }
 
+      const normalizedRole = normalizeRole(data.user.role || "inspector");
       setAccessToken(data.accessToken);
       setAuthToken(data.accessToken);
       setUser({
         id: data.user.id,
         name: data.user.name,
         email: data.user.email,
-        role: normalizeRole(data.user.role || "inspector"),
+        role: normalizedRole,
         organizationName: data.user.organizationName || "InfraScan Authority",
         organizationId: data.user.organizationId || "",
         status: data.user.status || "active",
@@ -294,7 +316,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       lastActivityRef.current = Date.now();
       sessionStartRef.current = Date.now();
-      return { success: true };
+      return { success: true, role: normalizedRole };
     } catch {
       return { success: false, error: "Network error connecting to authentication service." };
     }

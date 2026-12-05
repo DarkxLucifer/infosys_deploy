@@ -4,11 +4,12 @@ import { Eye, EyeOff, Loader2, AlertCircle, CheckCircle2 } from "lucide-react";
 import { AuthLayout } from "@/components/auth/auth-layout";
 import { useAuth } from "@/store/auth-context";
 import { api } from "@/lib/api";
+import { canRoleAccessRoute, normalizeRole } from "@/lib/rules";
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { login, isAuthenticated, isLoading: authLoading } = useAuth();
+  const { login, user, isAuthenticated, isLoading: authLoading } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,11 +23,15 @@ export default function LoginPage() {
   const [showResendBtn, setShowResendBtn] = useState(false);
 
   useEffect(() => {
-    if (isAuthenticated && !authLoading) {
+    if (isAuthenticated && !authLoading && user) {
       const from = (location.state as { from?: string })?.from || "/app/dashboard";
-      navigate(from, { replace: true });
+      const safeTarget =
+        from && from !== "/access-denied" && canRoleAccessRoute(normalizeRole(user.role), from)
+          ? from
+          : "/app/dashboard";
+      navigate(safeTarget, { replace: true });
     }
-  }, [isAuthenticated, authLoading, navigate, location.state]);
+  }, [isAuthenticated, authLoading, user, navigate, location.state]);
 
   useEffect(() => {
     const reason = sessionStorage.getItem("infrascan_signout_reason");
@@ -63,7 +68,12 @@ export default function LoginPage() {
 
       if (res.success) {
         const from = (location.state as { from?: string })?.from || "/app/dashboard";
-        navigate(from, { replace: true });
+        const targetRole = res.role || normalizeRole(user?.role);
+        const safeTarget =
+          from && from !== "/access-denied" && canRoleAccessRoute(targetRole, from)
+            ? from
+            : "/app/dashboard";
+        navigate(safeTarget, { replace: true });
       } else {
         const err = res.error || "E-mail or password is incorrect.";
         setErrorMessage(err);
