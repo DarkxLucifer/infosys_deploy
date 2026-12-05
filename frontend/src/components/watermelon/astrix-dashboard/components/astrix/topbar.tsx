@@ -3,8 +3,6 @@ import { Link, useNavigate } from "react-router-dom";
 import {
   Bell,
   Search,
-  Moon,
-  Sun,
   LogOut,
   User,
   CheckCircle2,
@@ -22,7 +20,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/store/auth-context";
 import { useAppStore } from "@/store/app";
-import { useTheme } from "./theme-provider";
 import { api, type NotificationItem } from "@/lib/api";
 import { CommandPalette } from "@/components/dashboard/command-palette";
 import { type RoleType, normalizeRole } from "@/lib/rules";
@@ -41,7 +38,6 @@ export function DashboardTopbar() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const { user, logout } = useAuth();
   const { signOut } = useAppStore();
-  const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
 
   // Listen for Cmd+K / Ctrl+K
@@ -206,17 +202,6 @@ export function DashboardTopbar() {
             </DropdownMenuContent>
           </DropdownMenu>
 
-          {/* Theme Switcher */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            title="Toggle color theme"
-            aria-label="Toggle color theme"
-          >
-            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
-
           {/* Avatar Menu */}
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -245,10 +230,6 @@ export function DashboardTopbar() {
                   <User className="size-3.5" />
                   <span>Profile settings</span>
                 </Link>
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={toggleTheme} className="flex items-center gap-2 cursor-pointer text-xs">
-                {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-                <span>{theme === "dark" ? "Light mode (Default)" : "Dark mode"}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem

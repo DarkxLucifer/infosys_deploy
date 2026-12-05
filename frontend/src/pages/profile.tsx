@@ -1,12 +1,10 @@
 import { useState } from "react";
-import { User, ShieldCheck, Lock, CheckCircle2 } from "lucide-react";
+import { ShieldCheck, Lock, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/store/auth-context";
-import { useTheme } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
 import { normalizeRole } from "@/lib/rules";
 
 export default function ProfilePage() {
   const { user } = useAuth();
-  const { theme, setTheme } = useTheme();
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -87,43 +85,8 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        {/* Security & Appearance Form */}
+        {/* Security Form */}
         <div className="md:col-span-2 space-y-6">
-          {/* Appearance Preference */}
-          <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
-            <h2 className="text-base font-bold text-foreground flex items-center gap-2">
-              <User className="size-4 text-primary" />
-              Interface Theme
-            </h2>
-            <p className="text-xs text-muted-foreground">
-              Select your color preference. Light (White) is the default engineering standard.
-            </p>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setTheme("light")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                  theme === "light"
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-card border-border text-foreground hover:bg-muted"
-                }`}
-              >
-                Light Theme (Default)
-              </button>
-              <button
-                type="button"
-                onClick={() => setTheme("dark")}
-                className={`px-4 py-2 rounded-xl text-xs font-semibold border transition-all ${
-                  theme === "dark"
-                    ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                    : "bg-card border-border text-foreground hover:bg-muted"
-                }`}
-              >
-                Dark Theme
-              </button>
-            </div>
-          </div>
-
           {/* Password Update */}
           <div className="p-6 rounded-2xl border border-border bg-card shadow-xs space-y-4">
             <h2 className="text-base font-bold text-foreground flex items-center gap-2">

@@ -1,8 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Check, ShieldCheck, Moon, Sun } from "lucide-react";
+import { ArrowLeft, Check, ShieldCheck } from "lucide-react";
 import { CrackDetectionIllustration } from "@/components/ui/crack-detection-illustration";
-import { useTheme } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
 
 interface AuthLayoutProps {
   children: ReactNode;
@@ -17,8 +16,6 @@ export function AuthLayout({
   subtitle = "AI-assisted infrastructure inspection",
   maxWidthClass = "max-w-[420px]",
 }: AuthLayoutProps) {
-  const { theme, setTheme } = useTheme();
-
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col justify-between">
       {/* Top navigation bar */}
@@ -27,15 +24,6 @@ export function AuthLayout({
           <img src="/infrascan-logo.png" alt="InfraScan" className="h-9 w-auto object-contain rounded-md" />
         </Link>
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-            className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-            title="Toggle color theme"
-            aria-label="Toggle color theme"
-          >
-            {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-          </button>
           <Link
             to="/"
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors font-medium"

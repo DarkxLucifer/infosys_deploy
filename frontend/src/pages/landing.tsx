@@ -3,15 +3,13 @@ import { Link } from "react-router-dom";
 import {
   ArrowRight, Camera, Cpu, UserCheck, Wrench,
   Layers, Database, ChevronDown, ChevronUp, ShieldCheck,
-  CheckCircle2, Moon, Sun, Menu, X
+  CheckCircle2, Menu, X
 } from "lucide-react";
 import { useAuth } from "@/store/auth-context";
-import { useTheme } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
 import { FEATURES } from "@/lib/features";
 
 export default function LandingPage() {
   const { user } = useAuth();
-  const { theme, setTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [stagesOpen, setStagesOpen] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -93,16 +91,6 @@ export default function LandingPage() {
 
             {/* Right side controls */}
             <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-                className="p-2 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-                title="Toggle theme"
-                aria-label="Toggle theme"
-              >
-                {theme === "dark" ? <Sun className="size-4" /> : <Moon className="size-4" />}
-              </button>
-
               {user ? (
                 <Link
                   to="/app/dashboard"

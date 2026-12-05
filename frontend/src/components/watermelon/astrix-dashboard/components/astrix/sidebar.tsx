@@ -7,8 +7,6 @@ import {
   Building,
   Bell,
   LogOut,
-  Moon,
-  Sun,
   User,
   MapPin,
   Wrench,
@@ -20,7 +18,6 @@ import {
   BarChart3,
 } from "lucide-react";
 import { SidebarToggleIcon } from "./icons";
-import { useTheme } from "./theme-provider";
 import { useAppStore } from "@/store/app";
 import { useAuth } from "@/store/auth-context";
 import { api } from "@/lib/api";
@@ -58,7 +55,6 @@ interface NavEntry {
 
 export function DashboardSidebar() {
   const { toggleSidebar } = useSidebar();
-  const { theme, toggleTheme } = useTheme();
   const { state } = useAppStore();
   const { user: authUser, logout } = useAuth();
   const location = useLocation();
@@ -266,10 +262,6 @@ export function DashboardSidebar() {
                     <User className="size-3.5" />
                     <span>Profile settings</span>
                   </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={toggleTheme} className="flex items-center gap-2 cursor-pointer text-xs">
-                  {theme === "dark" ? <Sun className="size-3.5" /> : <Moon className="size-3.5" />}
-                  <span>{theme === "dark" ? "Light theme (Default)" : "Dark theme"}</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem

@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   type ReactNode,
 } from "react";
 
@@ -26,44 +25,25 @@ const ThemeProviderContext = createContext<ThemeProviderState | null>(null);
 
 export function ThemeProvider({
   children,
-  defaultTheme = "light",
   storageKey = "infrascan-theme-v2",
 }: ThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === "undefined") return "light";
-
-    const storedTheme = localStorage.getItem(storageKey);
-    if (storedTheme === "light" || storedTheme === "dark") {
-      return storedTheme;
-    }
-
-    // Default to white (light) mode for any user (ignore system dark mode)
-    return defaultTheme;
-  });
+  const theme: Theme = "light";
 
   useEffect(() => {
-    document.documentElement.classList.toggle("dark", theme === "dark");
-  }, [theme]);
-
-  const setTheme = useCallback(
-    (nextTheme: Theme) => {
-      localStorage.setItem(storageKey, nextTheme);
-      setThemeState(nextTheme);
-    },
-    [storageKey],
-  );
-
-  const toggleTheme = useCallback(() => {
-    setThemeState((currentTheme) => {
-      const nextTheme = currentTheme === "dark" ? "light" : "dark";
-      localStorage.setItem(storageKey, nextTheme);
-      return nextTheme;
-    });
+    document.documentElement.classList.remove("dark");
+    try {
+      localStorage.setItem(storageKey, "light");
+    } catch {
+      // ignore storage errors
+    }
   }, [storageKey]);
+
+  const setTheme = useCallback((_nextTheme: Theme) => {}, []);
+  const toggleTheme = useCallback(() => {}, []);
 
   const value = useMemo(
     () => ({ theme, setTheme, toggleTheme }),
-    [setTheme, theme, toggleTheme],
+    [setTheme, toggleTheme],
   );
 
   return (
