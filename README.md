@@ -273,20 +273,17 @@ Configured in [`apps/api/app/models/all_models.py`](file:///D:/project/aiml%20pr
 InfraScan enforces 5 distinct roles tailored to civil infrastructure workflows:
 
 1. **Infrastructure Inspector (`inspector`)**:
-   - Executes field walkdowns and drive-by surveys.
-   - Captures photos via camera or file upload.
-   - Adjusts framing via Crop & Rotate tools and resolves image quality warnings.
-2. **Civil / Structural Engineer (`engineer`)**:
-   - Accesses the Review Queue to examine AI-detected cracks.
-   - Verifies mathematical crack geometry (length, width, orientation, severity).
-   - Segregates manual annotations from model predictions and grants sign-off approval.
-3. **Asset & Maintenance Manager (`manager`)**:
-   - Monitors bridge, road, and tunnel health dashboards.
-   - Tracks defect progression over time and dispatches maintenance work orders.
-4. **Maintenance Worker (`maintenance`)**:
-   - Views scheduled repair orders, patch requirements, and post-repair verification tasks.
-5. **Lead Administrator (`admin`)**:
-   - Approves pending user accounts, manages organization settings, and audits system event logs.
+   - Registers infrastructure assets (`POST /api/v1/assets`) and manages assigned inspections.
+   - Captures/uploads infrastructure images with GPS coordinates, runs 7-check image quality validation, views AI results, and submits inspections for engineer review.
+2. **Civil Engineer (`engineer` / `civil-engineer`)**:
+   - Analyzes AI-generated damage results, crack detection, U-Net segmentation, Explainable AI (Grad-CAM, Grad-CAM++, Spatial Attention, Saliency), and crack geometry/severity.
+   - Validates damage assessments (confirm/correct/reject) in the Review Queue (`/app/review`), provides repair recommendations, signs off inspections, and generates certified reports (`/app/reports`).
+3. **Infrastructure Manager (`manager`)**:
+   - Monitors all infrastructure assets, assigns inspection tasks to inspectors, views geospatial damage maps (`/app/map`) and analytics (`/app/analytics`), reviews engineering assessments, approves/monitors maintenance plans, and generates management reports (`/app/reports`).
+4. **Maintenance Engineer (`maintenance`)**:
+   - Creates and manages maintenance work orders (`/app/maintenance`), schedules and assigns repair teams, tracks maintenance progress (`open` $\to$ `in_progress` $\to$ `closed`), and verifies repair completion with mandatory resolution notes.
+5. **Administrator (`admin`)**:
+   - Manages user accounts, approvals, and role assignments (`/app/admin/users`), manages AI models and versions (`/app/admin/models`), monitors platform health and audit logs (`/app/admin/health`, `/app/admin/audit`), and manages infrastructure data and notifications.
 
 ---
 
@@ -360,6 +357,9 @@ npm run lint
 
 ## 📚 Documentation Links
 
+- [Milestone 2–4 Technical & Implementation Report (Weeks 3–8)](docs/MILESTONE_2_TO_4_REPORT.md)
+- [Explainable AI (XAI) Module Specification](EXPLAINABLE_AI_MODULE.md)
+- [Master Deployment & Architecture Guide](DEPLOYMENT_AND_ARCHITECTURE_GUIDE.md)
 - [Complete Features & Technical Implementation Deep-Dive](docs/FEATURES_AND_IMPLEMENTATION.md)
 - [AI Model Integration & Inspection Workflow Report](docs/AI_MODEL_INTEGRATION_AND_INSPECTION_WORKFLOW_REPORT.md)
 - [Model Quick Reference Guide](MODEL_INTEGRATION_GUIDE.md)
