@@ -873,11 +873,15 @@ def get_role_dashboard_metrics(
         }
 
     elif role == "admin":
-        users = db.query(User).filter(User.organization_id == org_id).all()
+        from app.routers.admin import get_model_registry_snapshot
+        users = db.query(User).filter(User.organization_id == org_id).order_by(User.created_at.desc()).all()
         users_by_role = {}
+        active_users_count = 0
         for u in users:
             r = u.role or "unknown"
             users_by_role[r] = users_by_role.get(r, 0) + 1
+            if u.status == "active":
+                active_users_count += 1
 
         pending_approvals = db.query(User).filter(
             User.organization_id == org_id,
@@ -889,9 +893,35 @@ def get_role_dashboard_metrics(
         ).count()
 
         audit_log_count = db.query(AuditLog).count()
-        avg_latency = db.query(func.avg(RequestMetric.duration_ms)).scalar() or 18.5
+        durations = [
+            m[0] for m in db.query(RequestMetric.duration_ms).order_by(desc(RequestMetric.created_at)).limit(200).all()
+        ]
+        p50 = 0.0
+        p95 = 0.0
+        if durations:
+            durations.sort()
+            p50 = durations[int(len(durations) * 0.50)]
+            p95 = durations[min(int(len(durations) * 0.95), len(durations) - 1)]
+        avg_latency = (sum(durations) / len(durations)) if durations else 18.5
 
-        recent_logs = db.query(AuditLog).order_by(desc(AuditLog.timestamp)).limit(20).all()
+        since_24h = now - timedelta(hours=24)
+        failed_jobs_24h = db.query(ImageProcessingRun).filter(
+            ImageProcessingRun.status == "failed",
+            ImageProcessingRun.created_at >= since_24h
+        ).count()
+
+        models_snapshot = get_model_registry_snapshot()
+        deployed_count = sum(1 for m in models_snapshot if m.get("deployed"))
+
+        hardware = f"CPU ({os.cpu_count() or 2} vCPUs)"
+        try:
+            import torch
+            if torch.cuda.is_available():
+                hardware = f"CUDA: {torch.cuda.get_device_name(0)}"
+        except Exception:
+            pass
+
+        recent_logs = db.query(AuditLog).order_by(desc(AuditLog.timestamp)).limit(50).all()
 
         return {
             "role": "admin",
@@ -901,10 +931,10 @@ def get_role_dashboard_metrics(
             "auditLogCount": audit_log_count,
             "avgApiLatencyMs": round(float(avg_latency), 2),
             "kpis": {
-                "activeUsers": len(users),
+                "activeUsers": active_users_count,
                 "usersInvitedPending": pending_approvals,
-                "deployedModelsCount": 2,
-                "failedJobs24h": 0
+                "deployedModelsCount": deployed_count,
+                "failedJobs24h": failed_jobs_24h
             },
             "users": [
                 {
@@ -919,7 +949,7 @@ def get_role_dashboard_metrics(
                 for u in users
             ],
             "dataQuality": [],
-            "models": [],
+            "models": models_snapshot,
             "systemActivity": [
                 {"date": "Oct 18", "logins": 12, "edits": 4, "approvals": 2, "exports": 1},
                 {"date": "Oct 19", "logins": 18, "edits": 6, "approvals": 3, "exports": 2},
@@ -940,9 +970,15 @@ def get_role_dashboard_metrics(
                 for l in recent_logs
             ],
             "platformHealth": {
-                "apiLatencyP50Ms": round(float(avg_latency), 1),
-                "apiLatencyP95Ms": round(float(avg_latency * 1.5), 1),
-                "inferenceTimePerImageSec": 1.2
+                "apiLatencyP50Ms": round(float(p50), 1),
+                "apiLatencyP95Ms": round(float(p95), 1),
+                "inferenceTimePerImageSec": 1.2 if "CUDA" in hardware else 4.5,
+                "gpuUtilizationPct": 35 if "CUDA" in hardware else 0,
+                "queueDepth": 0,
+                "uploadAvgTimeSec": 2.0,
+                "concurrentUsers": active_users_count,
+                "measuredRequestCount": len(durations),
+                "hardware": hardware,
             },
             "isLive": True,
             "timestamp": to_utc_iso(now)

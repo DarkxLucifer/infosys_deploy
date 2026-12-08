@@ -1669,7 +1669,11 @@ export const apiService = {
       }
       return true;
     }
-    const res = await fetch(`${API_BASE_URL}/models/${modelId}/deploy`, { method: "POST" });
+    const res = await fetch(`${API_BASE_URL}/admin/models/${modelId}/deploy`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    });
     return res.ok;
   },
 
@@ -1691,18 +1695,105 @@ export const apiService = {
       }
       return true;
     }
-    const res = await fetch(`${API_BASE_URL}/models/${modelId}/rollback`, { method: "POST" });
+    const res = await fetch(`${API_BASE_URL}/admin/models/${modelId}/rollback`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    });
     return res.ok;
   },
 
-  async getAuditLogs(actor?: string, action?: string): Promise<AuditLogItem[]> {
+  async getAuditLogs(actor?: string, action?: string, limit = 100): Promise<AuditLogItem[]> {
     if (USE_MOCKS) {
       let logs = [...MOCK_AUDIT_LOGS];
       if (actor) logs = logs.filter((l) => l.actor.toLowerCase().includes(actor.toLowerCase()));
       if (action) logs = logs.filter((l) => l.action.toLowerCase().includes(action.toLowerCase()));
       return logs;
     }
-    const res = await fetch(`${API_BASE_URL}/audit-log`);
+    const params = new URLSearchParams();
+    if (actor) params.append("actor", actor);
+    if (action) params.append("action", action);
+    params.append("limit", String(limit));
+    const res = await fetch(`${API_BASE_URL}/admin/audit-log?${params}`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) return [];
+    const rows = await res.json();
+    return Array.isArray(rows)
+      ? rows.map((r: any) => ({
+          id: r.id,
+          actor: r.actor || "System",
+          action: r.action || "ACTION",
+          entity: `${r.entityType || ""}:${r.entityId || ""}`.replace(/^:|:$/g, "") || "system",
+          timestamp: r.timestamp || new Date().toISOString(),
+          ip: r.ipAddress || "127.0.0.1",
+          user_agent: "Browser",
+          details: typeof r.details === "string" ? r.details : JSON.stringify(r.details || {}),
+        }))
+      : [];
+  },
+
+  async inviteUser(email: string, role: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/invitations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      credentials: "include",
+      body: JSON.stringify({ email, role }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to send invitation");
+    }
+    return res.json();
+  },
+
+  async deactivateUser(userId: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/deactivate`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to deactivate user");
+    }
+    return res.json();
+  },
+
+  async reactivateUser(userId: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/reactivate`, {
+      method: "POST",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to reactivate user");
+    }
+    return res.json();
+  },
+
+  async updateUserRole(userId: string, role: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/users/${userId}/role`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      credentials: "include",
+      body: JSON.stringify({ role }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to update user role");
+    }
+    return res.json();
+  },
+
+  async getPlatformHealth(): Promise<any> {
+    const res = await fetch(`${API_BASE_URL}/admin/health`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) return null;
     return res.json();
   },
 
