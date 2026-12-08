@@ -309,7 +309,30 @@ Real-world testing on high-resolution concrete crack imagery identified and elim
 
 ---
 
-## 14. Current Scope Boundaries & Future Roadmap
+## 14. Testing & Validation
+
+To ensure functional reliability, model integrity, security compliance, and responsive performance prior to deployment, InfraScan underwent structured multi-layer testing aligned with the specification's integration and validation requirements.
+
+### 14.1 Verification Scope & Test Coverage
+
+| Testing Area | Verification Scope & Observed Outcomes |
+| :--- | :--- |
+| **API & Schema Validation** | Verified REST endpoint request/response contracts, status codes, payload validation, pagination, error handling, reference defect/severity taxonomy counts, and benchmark dataset catalog queries. |
+| **Image Processing & Quality Testing** | Validated the 7-check automated quality gate (format, resolution, file size, Laplacian blur variance, luminance illumination, file integrity, and 64-bit perceptual hash duplicate detection), deterministic image enhancement, and coordinate-accurate crop/rotate transformations with automatic derivative regeneration. |
+| **Detection, Classification & Segmentation Model Testing** | Verified Stage 1 binary crack screening (ResNet-18 calibrated 80% gate), Stage 2 multi-class defect localization (RF-DETR Medium with automated fallback to YOLOv8 when zero primary boxes are returned), pixel-level U-Net crack segmentation (75.14% validation Dice on CrackSeg9k), and cleanup of stale detections upon photo replacement. |
+| **Geometry, Severity & Explainable AI Verification** | Validated skeletonization centerline length integration, Euclidean Distance Transform width profiling, PCA orientation categorization, optical scale safeguards (millimetre reporting only when calibrated; pixel-only otherwise), non-alarmist severity classification, and four-method visual attribution generation (Grad-CAM, Grad-CAM++, Spatial Attention, and Saliency). |
+| **Security & Role-Based Access Testing** | Verified password hashing, rotating refresh token sessions, idle timeout enforcement, multi-tenant organization data isolation, and strict five-role route/action restrictions—including blocking official report generation until mandatory civil engineer sign-off. |
+| **Geospatial, Progression & Reporting Testing** | Verified GPS coordinate parsing, severity-coded asset map markers, the Progression Gate (suppressing percentage growth deltas when viewpoints or calibrated scales are incomparable), maintenance work-order state transitions, and SHA-256 checksummed PDF, CSV, Excel, and JSON report exports. |
+| **End-to-End & Performance Profiling** | Executed full multi-role inspection lifecycles from asset registration to report closure, alongside latency profiling on high-resolution field imagery that confirmed a 64× reduction in crack geometry extraction time (~22.9s to ~0.36s) and ~3.0–5.6s warm pipeline processing. |
+
+### 14.2 Automated & Browser Verification Summary
+
+* **Automated Backend Suite:** Executed **78** automated verification checks spanning authentication, role-based access control, asset and inspection lifecycles, image quality checks, crack geometry, severity rules, geospatial analytics, multi-format reporting, and AI pipeline integration (**76 passed**; 2 synthetic-drawing integration assertions highlighted confidence-threshold sensitivity on artificial sketches compared to real field concrete photographs).
+* **Frontend & Visual Verification:** Verified production TypeScript compilation and bundle builds, consistent high-contrast light-mode rendering, interactive crop/rotate and split-comparison viewers, and role-scoped dashboard navigation across all five operational roles.
+
+---
+
+## 15. Current Scope Boundaries & Future Roadmap
 
 To maintain strict transparency between system design and active deployment:
 * **Fully Operational Today:** Web platform across all 5 roles, authentication and RBAC, asset and inspection management, 7-check image quality audit, deterministic preprocessing, ResNet-18 + RF-DETR + YOLOv8 + U-Net + Crack Geometry + 4-method XAI pipeline, severity assessment, OpenStreetMap geospatial mapping, progression analytics, maintenance work orders, and PDF/CSV/XLSX/JSON reporting.

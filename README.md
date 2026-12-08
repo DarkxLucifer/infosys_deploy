@@ -15,7 +15,8 @@
 ## 📑 Table of Contents
 
 1. [System Overview & Architecture](#-system-overview--architecture)
-2. [Key Features](#-key-features)
+2. [AI Models, Datasets & References](#-ai-models-datasets--references)
+3. [Key Features](#-key-features)
 3. [How It Works: The 4-Stage AI Pipeline](#-how-it-works-the-4-stage-ai-pipeline)
 4. [Technical Implementation Details](#-technical-implementation-details)
    - [AI & Computer Vision Services](#1-ai--computer-vision-services)
@@ -91,6 +92,19 @@ InfraScan operates on a strict multi-stage inspection lifecycle: field capture $
 │  - Structural Sign-off Gate & Tamper-Evident SHA-256 PDF/JSON/CSV Reports              │
 └────────────────────────────────────────────────────────────────────────────────────────┘
 ```
+
+---
+
+## 🧠 AI Models, Datasets & References
+
+InfraScan's multi-stage AI pipeline combines specialized deep learning models trained and evaluated on established civil infrastructure benchmark datasets:
+
+| Pipeline Stage | AI Model | Purpose & Output | Primary Dataset(s) Used | Dataset Link(s) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Stage 1: Binary Crack Screening** | **ResNet-18** (ONNX / TorchScript, 224×224, 80% threshold) | Screens images into **Cracked** vs. **Uncracked** concrete surfaces; also drives Grad-CAM, Grad-CAM++, Spatial Attention, and Saliency XAI maps | **CCIC / METU Concrete Crack Images** (40,000 patches, 227×227)<br>**SDNET2018** (56,092 images across decks, pavements, walls)<br>**NYA-Crack-Data** (external cross-dataset validation) | • [Mendeley Data (CCIC/METU)](https://data.mendeley.com/datasets/5y9wdsg2zt/2)<br>• [Kaggle Mirror (CCIC)](https://www.kaggle.com/datasets/arunrk7/surface-crack-detection)<br>• [SDNET2018 (ScienceDirect / DOI)](https://doi.org/10.1016/j.dib.2018.11.015)<br>• [Mendeley Data (NYA-Crack-Data)](https://data.mendeley.com/datasets/z93rb2m4fk/1) |
+| **Stage 2A: Multi-Class Defect Detection (Primary)** | **RF-DETR Medium** (DINOv2 backbone, FP16 CUDA supported) | Localizes bounding boxes for 4 road/surface damage classes: `D00` Longitudinal Crack, `D10` Transverse Crack, `D20` Alligator Crack, `D40` Pothole | **RDD2022 (Road Damage Dataset 2022)** (multi-national annotated road damage bounding boxes) | • [RDD2022 Dataset (Figshare DOI)](https://doi.org/10.6084/m9.figshare.21431547.v1)<br>• [RDD2022 Paper (Wiley DOI)](https://doi.org/10.1002/gdj3.260)<br>• [Pretrained Weights (Hugging Face)](https://huggingface.co/dronefreak/rdd2022-rfdetr-medium) |
+| **Stage 2B: Defect Detection (Fallback)** | **YOLOv8 / YOLO11n** (768 px fine-tuned crack detector) | Automated fallback localizer triggered if Stage 1 flags a crack (`>= 80%`) and RF-DETR returns 0 boxes | **RDD2022** & concrete/pavement crack bounding-box subsets | • [RDD2022 Dataset (Figshare DOI)](https://doi.org/10.6084/m9.figshare.21431547.v1) |
+| **Stage 3: Pixel-Level Crack Segmentation** | **U-Net** (4-stage encoder-decoder, 384×384, Validation Dice: 75.14%) | Predicts pixel-wise binary crack masks and visual overlays feeding the Crack Geometry Engine | **CrackSeg9k** (~9,160 crack segmentation images/masks, aggregating **CrackForest / CFD** & **Crack500** benchmarks) | • [CrackSeg9k (Hugging Face)](https://huggingface.co/datasets/rimvydasrub/crackseg9k)<br>• [CrackSeg9k (GitHub)](https://github.com/Dhananjay42/crackseg9k)<br>• [CrackForest / CFD (GitHub)](https://github.com/cuilimeng/CrackForest-dataset)<br>• [Crack500 (GitHub)](https://github.com/fyangneil/pavement-crack-detection) |
 
 ---
 

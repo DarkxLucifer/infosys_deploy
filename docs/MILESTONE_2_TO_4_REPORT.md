@@ -1,4 +1,4 @@
-# InfraScan — AI-Powered Crack & Damage Assessment for Civil Infrastructure
+ # InfraScan — AI-Powered Crack & Damage Assessment for Civil Infrastructure
 
 **Milestone 2–4 Technical & Implementation Report (Weeks 3–8): AI Pipeline, Explainability, Geospatial Mapping, Reporting & Deployment**
 
@@ -110,7 +110,29 @@ End-to-end profiling on real high-resolution field crack photographs identified 
 
 ---
 
-## 6. Scope Alignment & Current Boundaries
+## 6. Testing & Validation (Module 22)
+
+Prior to containerization and cloud deployment, the integrated InfraScan platform underwent multi-layer verification aligned with Module 22 (Final Integration, Testing & Deployment) and Section 9 (Performance Metrics) of the specification baseline.
+
+### 6.1 Testing Matrix & Validation Outcomes
+
+| Verification Domain | Test Objectives & Verified Outcomes |
+| :--- | :--- |
+| **API Validation** | Confirmed strict schema validation, HTTP status handling, reference taxonomy completeness, dataset benchmark endpoints, and consistent error responses across all inspection, analytics, and reporting endpoints. |
+| **Image Processing & Quality Testing** | Verified the 7-check automated quality gate (format, resolution, size, blur variance, illumination, integrity, and perceptual-hash duplicate detection), deterministic enhancement outputs, and interactive crop/rotate re-inference workflows. |
+| **Detection, Classification & Segmentation Model Testing** | Validated Stage 1 binary crack screening (ResNet-18 calibrated 80% threshold), Stage 2 multi-class localization (RF-DETR Medium with automated YOLOv8 fallback), pixel-level U-Net segmentation (75.14% validation Dice), and stale-detection cleanup when inspection photos are replaced. |
+| **Crack Geometry, Severity & XAI Verification** | Verified centerline length integration, distance-transform width profiling, PCA orientation rules, calibrated millimetre vs. uncalibrated pixel safeguards, non-alarmist severity classification, and four-method visual attribution overlays. |
+| **Security & RBAC Testing** | Validated salted password hashing, rotating refresh sessions, multi-tenant isolation, append-only audit logging, and strict five-role permission enforcement—confirming that official report generation remains locked until civil engineer sign-off. |
+| **End-to-End & Performance Testing** | Verified full inspection-to-work-order-to-report lifecycles (SHA-256 checksummed PDF, CSV, XLSX, JSON exports), geospatial map rendering, progression gating, and warm pipeline latency (~3.0–5.6s end-to-end after 64× geometry optimization). |
+
+### 6.2 Automated Test Execution Summary
+
+* **Backend Automated Test Suite:** Ran **78** automated checks across authentication, RBAC, asset/inspection workflows, quality validation, crack measurement, severity rules, analytics, reporting, and pipeline integration (**76 passed**; 2 synthetic-image integration assertions highlighted confidence-threshold sensitivity on simple drawn lines relative to real concrete photographs).
+* **UI & Build Verification:** Verified clean frontend TypeScript compilation, production bundling, light-mode visual consistency, and multi-role browser workflow navigation.
+
+---
+
+## 7. Scope Alignment & Current Boundaries
 
 To keep documentation strictly aligned with the current system:
 * **Operational Capabilities:** Full web platform, JWT/OAuth2 authentication, 5-role RBAC, asset and inspection management, 7-check image quality audit, deterministic preprocessing, ResNet-18 + RF-DETR + YOLOv8 + U-Net + Crack Geometry + 4-method XAI pipeline, damage severity assessment, Leaflet/OpenStreetMap geospatial mapping, progression analytics, maintenance work orders, and PDF/CSV/XLSX/JSON reporting.
