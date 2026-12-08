@@ -6,8 +6,9 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models.all_models import User, Organization, Invitation, AuditLog, RequestMetric, RefreshSession, Asset, Inspection, InspectionImage, ImageProcessingRun
+from app.models.all_models import User, UserCredential, Organization, Invitation, AuditLog, RequestMetric, RefreshSession, Asset, Inspection, InspectionImage, ImageProcessingRun, Detection, MLModel
 from app.security.jwt import require_role
+from app.security.password import hash_password
 from app.security.tokens import generate_random_token, hash_token
 from app.services.email import (
     send_account_approved_email,
@@ -38,6 +39,131 @@ class InviteUserRequest(BaseModel):
     email: str
     role: str
     organizationId: Optional[str] = None
+
+class CreateUserRequest(BaseModel):
+    name: str
+    email: str
+    role: str
+    password: str
+
+@router.get("/users")
+def list_all_users(
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_guard)
+):
+    """List all users in the organization (or all orgs if super-admin) with real DB fields."""
+    query = db.query(User)
+    if admin.organization_id:
+        query = query.filter((User.organization_id == admin.organization_id) | (User.organization_id.is_(None)))
+    users = query.order_by(User.created_at.desc()).all()
+    return [
+        {
+            "id": u.id,
+            "name": u.name,
+            "email": u.email,
+            "role": u.role,
+            "status": u.status,
+            "organization_id": u.organization_id,
+            "organizationName": u.organization.name if u.organization else "Primary Infrastructure Authority",
+            "emailVerified": u.email_verified_at is not None,
+            "lastLoginAt": to_utc_iso(u.last_login_at),
+            "createdAt": to_utc_iso(u.created_at),
+            "signupMethod": "google" if u.sso_subject else "password",
+            "mfa_enabled": False,
+        }
+        for u in users
+    ]
+
+@router.post("/users", status_code=status.HTTP_201_CREATED)
+def create_user_direct(
+    req: CreateUserRequest,
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_guard)
+):
+    """Create an active user account directly from the Admin Users tab."""
+    clean_email = (req.email or "").strip().lower()
+    if not clean_email or "@" not in clean_email:
+        raise HTTPException(status_code=400, detail={"code": "INVALID_EMAIL", "message": "Valid email is required."})
+    if len(req.password or "") < 8:
+        raise HTTPException(status_code=400, detail={"code": "WEAK_PASSWORD", "message": "Password must be at least 8 characters."})
+    if db.query(User).filter(User.email == clean_email).first():
+        raise HTTPException(status_code=409, detail={"code": "EMAIL_EXISTS", "message": f"User {clean_email} already exists."})
+
+    org_id = admin.organization_id
+    if not org_id:
+        org = db.query(Organization).first()
+        org_id = org.id if org else None
+
+    new_user = User(
+        name=(req.name or clean_email.split("@")[0]).strip(),
+        email=clean_email,
+        role=(req.role or "inspector").strip().lower(),
+        status="active",
+        email_verified_at=datetime.now(timezone.utc),
+        organization_id=org_id,
+    )
+    db.add(new_user)
+    db.flush()
+    db.add(UserCredential(user_id=new_user.id, password_hash=hash_password(req.password)))
+    db.commit()
+
+    log_audit_event(
+        db,
+        actor_email=admin.email,
+        action="ADMIN_CREATED_USER",
+        entity_type="user",
+        entity_id=new_user.id,
+        details={"email": new_user.email, "role": new_user.role},
+        user_id=admin.id,
+    )
+    return {"success": True, "id": new_user.id, "message": f"Created active account for {new_user.email}."}
+
+@router.get("/invitations")
+def list_invitations(
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_guard)
+):
+    query = db.query(Invitation)
+    if admin.organization_id:
+        query = query.filter((Invitation.organization_id == admin.organization_id) | (Invitation.organization_id.is_(None)))
+    rows = query.order_by(Invitation.created_at.desc()).limit(50).all()
+    now = datetime.now(timezone.utc)
+    return [
+        {
+            "id": inv.id,
+            "email": inv.email,
+            "role": inv.role,
+            "accepted": inv.accepted_at is not None,
+            "acceptedAt": to_utc_iso(inv.accepted_at),
+            "expiresAt": to_utc_iso(inv.expires_at),
+            "expired": (inv.expires_at.replace(tzinfo=timezone.utc) if inv.expires_at.tzinfo is None else inv.expires_at) < now if inv.expires_at else False,
+            "createdAt": to_utc_iso(inv.created_at),
+        }
+        for inv in rows
+    ]
+
+@router.delete("/invitations/{invitation_id}")
+def revoke_invitation(
+    invitation_id: str,
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_guard)
+):
+    inv = db.query(Invitation).filter(Invitation.id == invitation_id).first()
+    if not inv:
+        raise HTTPException(status_code=404, detail={"code": "INVITATION_NOT_FOUND", "message": "Invitation not found."})
+    inv_email = inv.email
+    db.delete(inv)
+    db.commit()
+    log_audit_event(
+        db,
+        actor_email=admin.email,
+        action="ADMIN_REVOKED_INVITATION",
+        entity_type="invitation",
+        entity_id=invitation_id,
+        details={"email": inv_email},
+        user_id=admin.id,
+    )
+    return {"success": True, "message": f"Revoked invitation for {inv_email}."}
 
 @router.get("/pending-users")
 def get_pending_users(
@@ -231,49 +357,101 @@ def update_user_role(
     )
     return {"success": True, "message": f"Updated {target.email} role to {new_role}."}
 
-# Runtime model deployment registry (reflects actual loaded InfraScan models)
-_MODEL_REGISTRY = [
-    {
-        "id": "model-resnet18-v1",
-        "name": "ResNet-18 Crack Classifier",
-        "version": "v1.1.0",
-        "task": "Binary Crack Screening & XAI",
-        "deployed": True,
-        "metrics": {"dice": "—", "iou": "—", "map50": "—", "recall": "0.982", "macro_f1": "0.984"},
-    },
-    {
-        "id": "model-rfdetr-rdd2022",
-        "name": "RF-DETR Medium (RDD2022)",
-        "version": "v1.0.0",
-        "task": "Multi-Class Defect Localization",
-        "deployed": True,
-        "metrics": {"dice": "—", "iou": "—", "map50": "0.684", "recall": "0.712", "macro_f1": "0.695"},
-    },
-    {
-        "id": "model-yolov8-fallback",
-        "name": "YOLOv8 Crack Detector (Fallback)",
-        "version": "v1.2.0",
-        "task": "Fallback Defect Localization",
-        "deployed": True,
-        "metrics": {"dice": "—", "iou": "—", "map50": "0.641", "recall": "0.668", "macro_f1": "0.652"},
-    },
-    {
-        "id": "model-unet-crackseg9k",
-        "name": "U-Net Crack Segmentor (CrackSeg9k)",
-        "version": "v2.0.0",
-        "task": "Pixel-Level Crack Segmentation",
-        "deployed": True,
-        "metrics": {"dice": "0.751", "iou": "0.602", "map50": "—", "recall": "0.764", "macro_f1": "0.751"},
-    },
-]
+def _resolve_model_runtime(model_id: str, artifact_filename: Optional[str]) -> dict:
+    """Inspect real loaded AI service and disk artifact size for a registered model."""
+    import os
+    from pathlib import Path
+    loaded = False
+    device = "cpu"
+    engine_name = "PyTorch"
 
-def get_model_registry_snapshot():
-    """Return current model registry with live loaded status."""
-    return [dict(m, metrics=dict(m["metrics"])) for m in _MODEL_REGISTRY]
+    try:
+        if model_id == "model-resnet18-v1":
+            from app.services.classifier import get_classifier
+            svc = get_classifier()
+            loaded = bool(svc and svc.is_loaded)
+            device = str(getattr(svc, "device", "cpu"))
+            engine_name = str(getattr(svc, "engine_type", "ONNX"))
+        elif model_id == "model-rfdetr-rdd2022":
+            from app.services.rfdetr_detector import get_rfdetr_detector
+            svc = get_rfdetr_detector()
+            loaded = bool(svc and getattr(svc, "is_loaded", svc is not None))
+            device = str(getattr(svc, "device", "cpu"))
+            engine_name = "RF-DETR / DINOv2"
+        elif model_id == "model-yolov8-fallback":
+            from app.services.yolo_detector import get_yolo_detector
+            svc = get_yolo_detector()
+            loaded = bool(svc and getattr(svc, "is_loaded", False))
+            device = str(getattr(getattr(svc, "model", None), "device", "cpu"))
+            engine_name = "Ultralytics YOLO"
+        elif model_id == "model-unet-crackseg9k":
+            from app.services.unet_segmentor import get_unet_segmentor
+            svc = get_unet_segmentor()
+            loaded = bool(svc and getattr(svc, "is_loaded", svc is not None))
+            device = str(getattr(svc, "device", "cpu"))
+            engine_name = "PyTorch U-Net"
+    except Exception:
+        pass
+
+    file_size_mb = None
+    if artifact_filename:
+        for base in [
+            Path(os.getcwd()) / "storage" / "models",
+            Path(__file__).resolve().parent.parent.parent.parent / "storage" / "models",
+        ]:
+            cand = base / artifact_filename
+            if cand.exists():
+                file_size_mb = round(cand.stat().st_size / (1024 * 1024), 2)
+                break
+
+    return {
+        "isLoaded": loaded,
+        "device": device,
+        "engine": engine_name,
+        "fileSizeMb": file_size_mb,
+    }
+
+def get_model_registry_snapshot(db: Session):
+    """Return persisted DB model registry merged with live AI runtime & inference counts."""
+    models = db.query(MLModel).order_by(MLModel.id).all()
+    total_frames = db.query(InspectionImage).filter(InspectionImage.is_deleted == False).count()
+    total_detections = db.query(Detection).filter(Detection.source == "ai_model").count()
+
+    result = []
+    for m in models:
+        rt = _resolve_model_runtime(m.id, m.artifact_filename)
+        inf_count = total_frames if m.id in ("model-resnet18-v1", "model-unet-crackseg9k") else total_detections
+        result.append({
+            "id": m.id,
+            "name": m.name,
+            "version": m.version,
+            "task": m.task,
+            "architecture": m.architecture,
+            "dataset": m.dataset,
+            "artifactFilename": m.artifact_filename,
+            "deployed": bool(m.deployed),
+            "isLoaded": rt["isLoaded"],
+            "device": rt["device"],
+            "engine": rt["engine"],
+            "fileSizeMb": rt["fileSizeMb"],
+            "inferenceCount": inf_count,
+            "updatedAt": to_utc_iso(m.updated_at),
+            "metrics": {
+                "dice": m.dice or "—",
+                "iou": m.iou or "—",
+                "map50": m.map50 or "—",
+                "recall": m.recall or "—",
+                "macro_f1": m.macro_f1 or "—",
+            },
+        })
+    return result
 
 @router.get("/models")
-def list_admin_models(admin: User = Depends(admin_guard)):
-    return {"models": get_model_registry_snapshot()}
+def list_admin_models(
+    db: Session = Depends(get_db),
+    admin: User = Depends(admin_guard)
+):
+    return {"models": get_model_registry_snapshot(db)}
 
 @router.post("/models/{model_id}/deploy")
 def deploy_model(
@@ -281,20 +459,22 @@ def deploy_model(
     db: Session = Depends(get_db),
     admin: User = Depends(admin_guard)
 ):
-    for m in _MODEL_REGISTRY:
-        if m["id"] == model_id:
-            m["deployed"] = True
-            log_audit_event(
-                db,
-                actor_email=admin.email,
-                action="MODEL_DEPLOY",
-                entity_type="ml_model",
-                entity_id=m["id"],
-                details={"name": m["name"], "version": m["version"]},
-                user_id=admin.id,
-            )
-            return {"success": True, "model": m, "message": f"Deployed {m['name']} {m['version']}."}
-    raise HTTPException(status_code=404, detail={"code": "MODEL_NOT_FOUND", "message": "Model not found"})
+    m = db.query(MLModel).filter(MLModel.id == model_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail={"code": "MODEL_NOT_FOUND", "message": "Model not found"})
+    m.deployed = True
+    m.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    log_audit_event(
+        db,
+        actor_email=admin.email,
+        action="MODEL_DEPLOY",
+        entity_type="ml_model",
+        entity_id=m.id,
+        details={"name": m.name, "version": m.version},
+        user_id=admin.id,
+    )
+    return {"success": True, "message": f"Deployed {m.name} {m.version}."}
 
 @router.post("/models/{model_id}/rollback")
 def rollback_model(
@@ -302,20 +482,22 @@ def rollback_model(
     db: Session = Depends(get_db),
     admin: User = Depends(admin_guard)
 ):
-    for m in _MODEL_REGISTRY:
-        if m["id"] == model_id:
-            m["deployed"] = False
-            log_audit_event(
-                db,
-                actor_email=admin.email,
-                action="MODEL_ROLLBACK",
-                entity_type="ml_model",
-                entity_id=m["id"],
-                details={"name": m["name"], "version": m["version"]},
-                user_id=admin.id,
-            )
-            return {"success": True, "model": m, "message": f"Rolled back {m['name']} {m['version']}."}
-    raise HTTPException(status_code=404, detail={"code": "MODEL_NOT_FOUND", "message": "Model not found"})
+    m = db.query(MLModel).filter(MLModel.id == model_id).first()
+    if not m:
+        raise HTTPException(status_code=404, detail={"code": "MODEL_NOT_FOUND", "message": "Model not found"})
+    m.deployed = False
+    m.updated_at = datetime.now(timezone.utc)
+    db.commit()
+    log_audit_event(
+        db,
+        actor_email=admin.email,
+        action="MODEL_ROLLBACK",
+        entity_type="ml_model",
+        entity_id=m.id,
+        details={"name": m.name, "version": m.version},
+        user_id=admin.id,
+    )
+    return {"success": True, "message": f"Rolled back {m.name} {m.version}."}
 
 @router.post("/invitations")
 async def create_invitation(
@@ -433,7 +615,7 @@ def get_platform_health(
     except Exception:
         pass
 
-    deployed_models = sum(1 for m in _MODEL_REGISTRY if m["deployed"])
+    deployed_models = db.query(MLModel).filter(MLModel.deployed == True).count()
 
     return {
         "apiLatencyP50Ms": round(p50, 1),

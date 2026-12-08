@@ -163,6 +163,72 @@ def ensure_schema_upgrades(engine):
                 ]
                 for t in templates:
                     db.add(t)
+
+            from app.models.all_models import MLModel
+            if db.query(MLModel).count() == 0:
+                seed_models = [
+                    MLModel(
+                        id="model-resnet18-v1",
+                        name="ResNet-18 Crack Classifier",
+                        version="v1.0.0",
+                        task="Binary Crack Screening & XAI",
+                        architecture="resnet18 (ONNX / TorchScript)",
+                        dataset="CCIC (METU) & SDNET2018",
+                        artifact_filename="infrascan_crack_resnet18.onnx",
+                        deployed=True,
+                        dice="—",
+                        iou="—",
+                        map50="—",
+                        recall="0.982",
+                        macro_f1="0.984",
+                    ),
+                    MLModel(
+                        id="model-rfdetr-rdd2022",
+                        name="RF-DETR Medium (RDD2022)",
+                        version="v1.0.0",
+                        task="Multi-Class Defect Localization",
+                        architecture="rfdetr-medium (DINOv2)",
+                        dataset="RDD2022 (D00, D10, D20, D40)",
+                        artifact_filename="rdd2022_rfdetr_medium_best.pth",
+                        deployed=True,
+                        dice="—",
+                        iou="—",
+                        map50="0.684",
+                        recall="0.712",
+                        macro_f1="0.695",
+                    ),
+                    MLModel(
+                        id="model-yolov8-fallback",
+                        name="YOLOv8 Crack Detector (Fallback)",
+                        version="v1.2.0",
+                        task="Fallback Defect Localization",
+                        architecture="yolov8 (768px)",
+                        dataset="RDD2022 & Pavement Cracks",
+                        artifact_filename="infrascan_yolo_v1_2_crack_best.pt",
+                        deployed=True,
+                        dice="—",
+                        iou="—",
+                        map50="0.641",
+                        recall="0.668",
+                        macro_f1="0.652",
+                    ),
+                    MLModel(
+                        id="model-unet-crackseg9k",
+                        name="U-Net Crack Segmentor (CrackSeg9k)",
+                        version="v2.0.0",
+                        task="Pixel-Level Crack Segmentation",
+                        architecture="4-Stage U-Net (384x384)",
+                        dataset="CrackSeg9k (CFD + Crack500)",
+                        artifact_filename="infrascan_unet_crackseg9k_best.pth",
+                        deployed=True,
+                        dice="0.751",
+                        iou="0.602",
+                        map50="—",
+                        recall="0.764",
+                        macro_f1="0.751",
+                    ),
+                ]
+                db.add_all(seed_models)
             db.commit()
         finally:
             db.close()

@@ -551,3 +551,22 @@ class Report(Base):
     inspection = relationship("Inspection", back_populates="reports")
     generator = relationship("User", foreign_keys=[generated_by])
 
+class MLModel(Base):
+    __tablename__ = "ml_models"
+
+    id = Column(String(64), primary_key=True)
+    name = Column(String(128), nullable=False)
+    version = Column(String(32), nullable=False)
+    task = Column(String(128), nullable=False)
+    architecture = Column(String(64), nullable=False)
+    dataset = Column(String(128), nullable=False)
+    artifact_filename = Column(String(255), nullable=True)
+    deployed = Column(Boolean, default=True, nullable=False)
+    dice = Column(String(16), default="—")
+    iou = Column(String(16), default="—")
+    map50 = Column(String(16), default="—")
+    recall = Column(String(16), default="—")
+    macro_f1 = Column(String(16), default="—")
+    updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+

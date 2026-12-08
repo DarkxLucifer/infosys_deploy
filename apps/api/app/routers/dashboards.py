@@ -910,7 +910,7 @@ def get_role_dashboard_metrics(
             ImageProcessingRun.created_at >= since_24h
         ).count()
 
-        models_snapshot = get_model_registry_snapshot()
+        models_snapshot = get_model_registry_snapshot(db)
         deployed_count = sum(1 for m in models_snapshot if m.get("deployed"))
 
         hardware = f"CPU ({os.cpu_count() or 2} vCPUs)"

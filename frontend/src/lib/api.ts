@@ -1797,6 +1797,61 @@ export const apiService = {
     return res.json();
   },
 
+  async getAdminUsers(): Promise<any[]> {
+    const res = await fetch(`${API_BASE_URL}/admin/users`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) return [];
+    return res.json();
+  },
+
+  async createUser(payload: { name: string; email: string; role: string; password: string }): Promise<{ success: boolean; id?: string; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/users`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...authHeaders() },
+      credentials: "include",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to create user");
+    }
+    return res.json();
+  },
+
+  async getInvitations(): Promise<any[]> {
+    const res = await fetch(`${API_BASE_URL}/admin/invitations`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) return [];
+    return res.json();
+  },
+
+  async revokeInvitation(id: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE_URL}/admin/invitations/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err?.detail?.message || err?.detail || "Failed to revoke invitation");
+    }
+    return res.json();
+  },
+
+  async getAdminModels(): Promise<any[]> {
+    const res = await fetch(`${API_BASE_URL}/admin/models`, {
+      headers: authHeaders(),
+      credentials: "include",
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.models) ? data.models : [];
+  },
+
   async getPipelineCounts(): Promise<{
     images_uploaded: number;
     quality_check: number;

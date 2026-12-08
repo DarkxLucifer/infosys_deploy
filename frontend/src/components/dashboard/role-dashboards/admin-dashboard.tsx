@@ -42,6 +42,9 @@ export function AdministratorDashboard() {
 
   const [data, setData] = useState<AdminDashboardPayload | null>(null);
   const [pendingUsers, setPendingUsers] = useState<PendingUser[]>([]);
+  const [liveUsers, setLiveUsers] = useState<any[]>([]);
+  const [invitations, setInvitations] = useState<any[]>([]);
+  const [liveModels, setLiveModels] = useState<any[]>([]);
   const [liveAuditLogs, setLiveAuditLogs] = useState<AuditLogItem[]>([]);
   const [liveHealth, setLiveHealth] = useState<any>(null);
   const [loading, setLoading] = useState(true);
@@ -58,7 +61,7 @@ export function AdministratorDashboard() {
     open: boolean;
     title: string;
     description: string;
-    actionType: "deploy" | "rollback" | "deactivate" | "reactivate";
+    actionType: "deploy" | "rollback" | "deactivate" | "reactivate" | "revoke_invite";
     targetId: string;
   } | null>(null);
 
@@ -67,20 +70,33 @@ export function AdministratorDashboard() {
   const [inviteRole, setInviteRole] = useState<RoleType>("engineer");
   const [inviteSubmitting, setInviteSubmitting] = useState(false);
 
+  const [createUserModalOpen, setCreateUserModalOpen] = useState(false);
+  const [newUserName, setNewUserName] = useState("");
+  const [newUserEmail, setNewUserEmail] = useState("");
+  const [newUserRole, setNewUserRole] = useState<RoleType>("inspector");
+  const [newUserPassword, setNewUserPassword] = useState("");
+  const [createUserSubmitting, setCreateUserSubmitting] = useState(false);
+
   // Audit filter state
   const [auditFilterActor, setAuditFilterActor] = useState("");
   const [auditFilterAction, setAuditFilterAction] = useState("");
 
   const loadData = useCallback(async () => {
     try {
-      const [res, pending, audits, health] = await Promise.all([
+      const [res, pending, usersRes, invitesRes, modelsRes, audits, health] = await Promise.all([
         api.getAdminDashboard(),
         api.getPendingUsers(),
+        api.getAdminUsers(),
+        api.getInvitations(),
+        api.getAdminModels(),
         api.getAuditLogs(undefined, undefined, 100),
         api.getPlatformHealth(),
       ]);
       setData(res);
       setPendingUsers(pending);
+      setLiveUsers(usersRes.length > 0 ? usersRes : res.users || []);
+      setInvitations(invitesRes);
+      setLiveModels(modelsRes.length > 0 ? modelsRes : res.models || []);
       setLiveAuditLogs(audits.length > 0 ? audits : res.auditLogs || []);
       if (health) setLiveHealth(health);
     } catch {
@@ -155,6 +171,9 @@ export function AdministratorDashboard() {
       } else if (confirmDialog.actionType === "reactivate") {
         const res = await api.reactivateUser(confirmDialog.targetId);
         toast.success(res.message || "User reactivated");
+      } else if (confirmDialog.actionType === "revoke_invite") {
+        const res = await api.revokeInvitation(confirmDialog.targetId);
+        toast.success(res.message || "Invitation revoked");
       }
     } catch (err: any) {
       toast.error(err?.message || "Action failed");
@@ -178,6 +197,30 @@ export function AdministratorDashboard() {
       toast.error(err?.message || "Failed to send invitation");
     } finally {
       setInviteSubmitting(false);
+    }
+  };
+
+  const handleCreateUserSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newUserEmail.trim() || !newUserPassword) return;
+    setCreateUserSubmitting(true);
+    try {
+      const res = await api.createUser({
+        name: newUserName.trim() || newUserEmail.split("@")[0],
+        email: newUserEmail.trim(),
+        role: newUserRole,
+        password: newUserPassword,
+      });
+      toast.success(res.message || "User account created");
+      setNewUserName("");
+      setNewUserEmail("");
+      setNewUserPassword("");
+      setCreateUserModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      toast.error(err?.message || "Failed to create user");
+    } finally {
+      setCreateUserSubmitting(false);
     }
   };
 
@@ -207,8 +250,8 @@ export function AdministratorDashboard() {
   }
 
   const kpis = data.kpis || { activeUsers: 0, usersInvitedPending: 0, deployedModelsCount: 0, failedJobs24h: 0 };
-  const usersList = Array.isArray(data.users) ? data.users : [];
-  const models = Array.isArray(data.models) ? data.models : [];
+  const usersList = liveUsers.length > 0 ? liveUsers : (Array.isArray(data.users) ? data.users : []);
+  const models = liveModels.length > 0 ? liveModels : (Array.isArray(data.models) ? data.models : []);
   const platformHealth = {
     ...(data.platformHealth || {}),
     ...(liveHealth || {}),
@@ -235,14 +278,24 @@ export function AdministratorDashboard() {
           <h2 className="text-sm font-bold text-foreground">Pending user access approvals</h2>
           <p className="text-xs text-muted-foreground">Self-registered inspectors & engineers awaiting confirmation</p>
         </div>
-        <button
-          type="button"
-          onClick={() => setInviteModalOpen(true)}
-          className="h-8 px-3 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold flex items-center gap-1.5 transition-all"
-        >
-          <Plus className="size-3.5" />
-          <span>Invite User</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCreateUserModalOpen(true)}
+            className="h-8 px-3 rounded-lg border border-input bg-card hover:bg-muted text-foreground text-xs font-semibold flex items-center gap-1.5 transition-all"
+          >
+            <Plus className="size-3.5" />
+            <span>Create User</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setInviteModalOpen(true)}
+            className="h-8 px-3 rounded-lg bg-primary hover:opacity-90 text-primary-foreground text-xs font-semibold flex items-center gap-1.5 transition-all"
+          >
+            <Plus className="size-3.5" />
+            <span>Invite User</span>
+          </button>
+        </div>
       </div>
 
       {pendingUsers.length === 0 ? (
@@ -468,20 +521,34 @@ export function AdministratorDashboard() {
               models.map((m) => (
                 <tr key={m.id} className="hover:bg-muted/40 transition-colors">
                   <td className="py-2.5 px-4">
-                    <span className="font-semibold text-foreground">{m.name}</span>
-                    <span className="text-[11px] font-mono text-muted-foreground ml-2">{m.version}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground">{m.name}</span>
+                      <span className="text-[11px] font-mono text-muted-foreground">{m.version}</span>
+                    </div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5">
+                      {[m.dataset, m.engine, m.device, m.fileSizeMb ? `${m.fileSizeMb} MB` : null, typeof m.inferenceCount === "number" ? `${m.inferenceCount} inferences` : null]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </div>
                   </td>
                   <td className="py-2.5 px-4 text-muted-foreground">{m.task}</td>
                   <td className="py-2.5 px-4">
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                        m.deployed
-                          ? "bg-success-soft text-success"
-                          : "bg-muted text-muted-foreground"
-                      }`}
-                    >
-                      {m.deployed ? "Deployed" : "Staged"}
-                    </span>
+                    <div className="flex flex-col gap-1 items-start">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                          m.deployed
+                            ? "bg-success-soft text-success"
+                            : "bg-muted text-muted-foreground"
+                        }`}
+                      >
+                        {m.deployed ? "Deployed" : "Staged"}
+                      </span>
+                      {typeof m.isLoaded === "boolean" && (
+                        <span className={`text-[10px] font-mono ${m.isLoaded ? "text-success" : "text-amber-600"}`}>
+                          {m.isLoaded ? "Loaded in RAM" : "Lazy / On-demand"}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2.5 px-4 font-mono font-medium">{m.metrics.dice}</td>
                   <td className="py-2.5 px-4 font-mono font-medium">{m.metrics.iou}</td>
@@ -816,6 +883,58 @@ export function AdministratorDashboard() {
         <>
           {renderPendingApprovals()}
           {renderUsersDirectory()}
+          {invitations.length > 0 && (
+            <div className="p-5 rounded-xl border border-border bg-card shadow-xs space-y-4">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Sent invitations ({invitations.length})</h2>
+                <p className="text-xs text-muted-foreground">Active and accepted registration invitations stored in database</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-muted text-foreground border-b border-border">
+                    <tr>
+                      <th className="py-2.5 px-4 font-semibold">Email</th>
+                      <th className="py-2.5 px-4 font-semibold">Role</th>
+                      <th className="py-2.5 px-4 font-semibold">Status</th>
+                      <th className="py-2.5 px-4 font-semibold text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {invitations.map((inv) => (
+                      <tr key={inv.id} className="hover:bg-muted/40 transition-colors">
+                        <td className="py-2.5 px-4 font-medium text-foreground">{inv.email}</td>
+                        <td className="py-2.5 px-4 capitalize text-muted-foreground">{inv.role}</td>
+                        <td className="py-2.5 px-4">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${inv.accepted ? "bg-success-soft text-success" : inv.expired ? "bg-muted text-muted-foreground" : "bg-warning-soft text-warning"}`}>
+                            {inv.accepted ? "Accepted" : inv.expired ? "Expired" : "Pending"}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-4 text-right">
+                          {!inv.accepted && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDialog({
+                                  open: true,
+                                  title: `Revoke invitation for ${inv.email}?`,
+                                  description: "The invitation link will be permanently deleted.",
+                                  actionType: "revoke_invite",
+                                  targetId: inv.id,
+                                })
+                              }
+                              className="px-2.5 py-1 rounded border border-destructive/30 text-destructive hover:bg-destructive/10 text-[11px] font-semibold"
+                            >
+                              Revoke
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
         </>
       )}
 
@@ -848,6 +967,82 @@ export function AdministratorDashboard() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Create User Modal */}
+      {createUserModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm animate-in fade-in duration-150">
+          <form onSubmit={handleCreateUserSubmit} className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-xl space-y-4">
+            <h3 className="text-base font-bold text-foreground">Create Active User Account</h3>
+            <p className="text-xs text-muted-foreground">
+              Provision an active engineering account immediately in the database.
+            </p>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Full Name</label>
+              <input
+                type="text"
+                required
+                placeholder="Jane Engineer"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg border border-input bg-card text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Work E-mail</label>
+              <input
+                type="email"
+                required
+                placeholder="jane@agency.gov"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg border border-input bg-card text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Role</label>
+              <select
+                value={newUserRole}
+                onChange={(e) => setNewUserRole(e.target.value as RoleType)}
+                className="w-full h-10 px-3 rounded-lg border border-input bg-card text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+              >
+                <option value="inspector">Infrastructure Inspector</option>
+                <option value="civil-engineer">Civil Engineer</option>
+                <option value="maintenance">Maintenance Engineer</option>
+                <option value="manager">Infrastructure Manager</option>
+                <option value="admin">Administrator</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-foreground mb-1">Initial Password (min 8 chars)</label>
+              <input
+                type="password"
+                required
+                minLength={8}
+                placeholder="••••••••••••"
+                value={newUserPassword}
+                onChange={(e) => setNewUserPassword(e.target.value)}
+                className="w-full h-10 px-3 rounded-lg border border-input bg-card text-foreground text-xs focus:outline-none focus:ring-2 focus:ring-ring"
+              />
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setCreateUserModalOpen(false)}
+                className="px-3 py-1.5 rounded-lg border border-border text-xs font-medium text-foreground hover:bg-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={createUserSubmitting}
+                className="px-4 py-1.5 rounded-lg bg-primary hover:opacity-90 disabled:opacity-50 text-primary-foreground text-xs font-semibold"
+              >
+                {createUserSubmitting ? "Creating..." : "Create User"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
