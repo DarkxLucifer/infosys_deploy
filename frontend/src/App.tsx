@@ -1,4 +1,28 @@
-import { useEffect, Component, lazy, Suspense, type ReactNode, type ErrorInfo } from "react";
+import { useEffect, Component, lazy, Suspense, type ComponentType, type ReactNode, type ErrorInfo } from "react";
+
+function lazyWithRetry<T extends ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    const key = "infrascan_chunk_reloaded";
+    try {
+      const mod = await factory();
+      try { sessionStorage.removeItem(key); } catch { /* ignore */ }
+      return mod;
+    } catch (err) {
+      let alreadyReloaded = false;
+      try {
+        alreadyReloaded = sessionStorage.getItem(key) === "1";
+        if (!alreadyReloaded) sessionStorage.setItem(key, "1");
+      } catch { /* ignore */ }
+      if (!alreadyReloaded && typeof window !== "undefined") {
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+      throw err;
+    }
+  });
+}
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AppStoreProvider, useAppStore } from "@/store/app";
 import { AuthProvider, useAuth } from "@/store/auth-context";
@@ -10,51 +34,51 @@ import { DashboardNavigationProvider } from "@/components/watermelon/astrix-dash
 import { ThemeProvider } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
 
 // Role-based Dashboards (lazy-loaded for fast initial landing page load)
-const InspectorDashboard = lazy(() => import("@/components/dashboard/role-dashboards/inspector-dashboard").then((m) => ({ default: m.InspectorDashboard })));
-const CivilEngineerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/engineer-dashboard").then((m) => ({ default: m.CivilEngineerDashboard })));
-const InfrastructureManagerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/manager-dashboard").then((m) => ({ default: m.InfrastructureManagerDashboard })));
-const MaintenanceEngineerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/maintenance-dashboard").then((m) => ({ default: m.MaintenanceEngineerDashboard })));
-const AdministratorDashboard = lazy(() => import("@/components/dashboard/role-dashboards/admin-dashboard").then((m) => ({ default: m.AdministratorDashboard })));
-const NotificationsCenter = lazy(() => import("@/components/dashboard/notifications-center").then((m) => ({ default: m.NotificationsCenter })));
+const InspectorDashboard = lazyWithRetry(() => import("@/components/dashboard/role-dashboards/inspector-dashboard").then((m) => ({ default: m.InspectorDashboard })));
+const CivilEngineerDashboard = lazyWithRetry(() => import("@/components/dashboard/role-dashboards/engineer-dashboard").then((m) => ({ default: m.CivilEngineerDashboard })));
+const InfrastructureManagerDashboard = lazyWithRetry(() => import("@/components/dashboard/role-dashboards/manager-dashboard").then((m) => ({ default: m.InfrastructureManagerDashboard })));
+const MaintenanceEngineerDashboard = lazyWithRetry(() => import("@/components/dashboard/role-dashboards/maintenance-dashboard").then((m) => ({ default: m.MaintenanceEngineerDashboard })));
+const AdministratorDashboard = lazyWithRetry(() => import("@/components/dashboard/role-dashboards/admin-dashboard").then((m) => ({ default: m.AdministratorDashboard })));
+const NotificationsCenter = lazyWithRetry(() => import("@/components/dashboard/notifications-center").then((m) => ({ default: m.NotificationsCenter })));
 
 // Authentication Suite (Landing & Login kept eager; secondary pages lazy-loaded)
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/auth/login";
-const RegisterPage = lazy(() => import("@/pages/auth/register"));
-const ForgotPasswordPage = lazy(() => import("@/pages/auth/forgot-password"));
-const ResetPasswordPage = lazy(() => import("@/pages/auth/reset-password"));
-const VerifyEmailPage = lazy(() => import("@/pages/auth/verify-email"));
-const TwoFactorPage = lazy(() => import("@/pages/auth/mfa"));
-const AcceptInvitationPage = lazy(() => import("@/pages/auth/accept-invitation"));
-const AccessDeniedPage = lazy(() => import("@/pages/auth/access-denied"));
-const AccountLockedPage = lazy(() => import("@/pages/auth/account-locked"));
-const SignedOutPage = lazy(() => import("@/pages/auth/signed-out"));
-const SetupPage = lazy(() => import("@/pages/auth/setup"));
-const OAuthCallbackPage = lazy(() => import("@/pages/auth/oauth-callback"));
+const RegisterPage = lazyWithRetry(() => import("@/pages/auth/register"));
+const ForgotPasswordPage = lazyWithRetry(() => import("@/pages/auth/forgot-password"));
+const ResetPasswordPage = lazyWithRetry(() => import("@/pages/auth/reset-password"));
+const VerifyEmailPage = lazyWithRetry(() => import("@/pages/auth/verify-email"));
+const TwoFactorPage = lazyWithRetry(() => import("@/pages/auth/mfa"));
+const AcceptInvitationPage = lazyWithRetry(() => import("@/pages/auth/accept-invitation"));
+const AccessDeniedPage = lazyWithRetry(() => import("@/pages/auth/access-denied"));
+const AccountLockedPage = lazyWithRetry(() => import("@/pages/auth/account-locked"));
+const SignedOutPage = lazyWithRetry(() => import("@/pages/auth/signed-out"));
+const SetupPage = lazyWithRetry(() => import("@/pages/auth/setup"));
+const OAuthCallbackPage = lazyWithRetry(() => import("@/pages/auth/oauth-callback"));
 
 // Real Legal & Support Pages
-const PrivacyPage = lazy(() => import("@/pages/legal/privacy"));
-const TermsPage = lazy(() => import("@/pages/legal/terms"));
-const AccessibilityPage = lazy(() => import("@/pages/legal/accessibility"));
-const ContactPage = lazy(() => import("@/pages/legal/contact"));
-const NotFoundPage = lazy(() => import("@/pages/not-found"));
+const PrivacyPage = lazyWithRetry(() => import("@/pages/legal/privacy"));
+const TermsPage = lazyWithRetry(() => import("@/pages/legal/terms"));
+const AccessibilityPage = lazyWithRetry(() => import("@/pages/legal/accessibility"));
+const ContactPage = lazyWithRetry(() => import("@/pages/legal/contact"));
+const NotFoundPage = lazyWithRetry(() => import("@/pages/not-found"));
 
 // Review Queue & Profile
-const ReviewQueuePage = lazy(() => import("@/pages/review-queue"));
-const ProfilePage = lazy(() => import("@/pages/profile"));
-const ReportsPage = lazy(() => import("@/pages/reports"));
+const ReviewQueuePage = lazyWithRetry(() => import("@/pages/review-queue"));
+const ProfilePage = lazyWithRetry(() => import("@/pages/profile"));
+const ReportsPage = lazyWithRetry(() => import("@/pages/reports"));
 import { normalizeRole, type RoleType } from "@/lib/rules";
 
 // Core Infrastructure Views
-const AssetsPage = lazy(() => import("@/components/dashboard/assets").then((m) => ({ default: m.AssetsPage })));
-const AssetDetailPage = lazy(() => import("@/components/dashboard/asset-detail").then((m) => ({ default: m.AssetDetailPage })));
-const InspectionsPage = lazy(() => import("@/components/dashboard/inspections").then((m) => ({ default: m.InspectionsPage })));
-const InspectionDetailPage = lazy(() => import("@/components/dashboard/inspection-detail").then((m) => ({ default: m.InspectionDetailPage })));
-const DamageMapPage = lazy(() => import("@/pages/damage-map").then((m) => ({ default: m.DamageMapPage })));
-const DamageAnalyticsPage = lazy(() => import("@/pages/damage-analytics").then((m) => ({ default: m.DamageAnalyticsPage })));
-const InspectionNewPage = lazy(() => import("@/components/dashboard/inspection-new").then((m) => ({ default: m.InspectionNewPage })));
-const AnalysisDetailPage = lazy(() => import("@/components/dashboard/analysis-detail").then((m) => ({ default: m.AnalysisDetailPage })));
-const MaintenancePage = lazy(() => import("@/components/dashboard/maintenance").then((m) => ({ default: m.MaintenancePage })));
+const AssetsPage = lazyWithRetry(() => import("@/components/dashboard/assets").then((m) => ({ default: m.AssetsPage })));
+const AssetDetailPage = lazyWithRetry(() => import("@/components/dashboard/asset-detail").then((m) => ({ default: m.AssetDetailPage })));
+const InspectionsPage = lazyWithRetry(() => import("@/components/dashboard/inspections").then((m) => ({ default: m.InspectionsPage })));
+const InspectionDetailPage = lazyWithRetry(() => import("@/components/dashboard/inspection-detail").then((m) => ({ default: m.InspectionDetailPage })));
+const DamageMapPage = lazyWithRetry(() => import("@/pages/damage-map").then((m) => ({ default: m.DamageMapPage })));
+const DamageAnalyticsPage = lazyWithRetry(() => import("@/pages/damage-analytics").then((m) => ({ default: m.DamageAnalyticsPage })));
+const InspectionNewPage = lazyWithRetry(() => import("@/components/dashboard/inspection-new").then((m) => ({ default: m.InspectionNewPage })));
+const AnalysisDetailPage = lazyWithRetry(() => import("@/components/dashboard/analysis-detail").then((m) => ({ default: m.AnalysisDetailPage })));
+const MaintenancePage = lazyWithRetry(() => import("@/components/dashboard/maintenance").then((m) => ({ default: m.MaintenancePage })));
 
 /* ------------------------------------------------------------------ */
 /* Route Guards & Session Bridges                                     */
