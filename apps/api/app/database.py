@@ -22,8 +22,10 @@ def set_sqlite_pragma(dbapi_connection, connection_record):
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute("PRAGMA synchronous=NORMAL")
             cursor.execute("PRAGMA busy_timeout=60000")
-            cursor.execute("PRAGMA cache_size=-64000")
+            cursor.execute("PRAGMA cache_size=-131072")
             cursor.execute("PRAGMA temp_store=MEMORY")
+            cursor.execute("PRAGMA mmap_size=268435456")
+            cursor.execute("PRAGMA wal_autocheckpoint=1000")
             cursor.close()
         except Exception:
             pass
@@ -96,6 +98,26 @@ def ensure_schema_upgrades(engine):
                 conn.commit()
             except Exception:
                 pass
+
+    # Ensure high-frequency composite indexes exist for fast dashboard/list queries
+    try:
+        with engine.connect() as conn:
+            index_ddls = [
+                "CREATE INDEX IF NOT EXISTS ix_insp_images_insp_del_created ON inspection_images (inspection_id, is_deleted, created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_detections_img_src ON detections (image_id, source)",
+                "CREATE INDEX IF NOT EXISTS ix_detections_insp_sev ON detections (inspection_id, severity)",
+                "CREATE INDEX IF NOT EXISTS ix_notifications_user_org_read_created ON notifications (user_id, organization_id, is_read, created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_proc_runs_img_created ON image_processing_runs (image_id, created_at)",
+                "CREATE INDEX IF NOT EXISTS ix_inspections_org_status ON inspections (organization_id, status)",
+            ]
+            for ddl in index_ddls:
+                try:
+                    conn.execute(text(ddl))
+                except Exception:
+                    pass
+            conn.commit()
+    except Exception:
+        pass
 
     # Seed development defaults
     try:

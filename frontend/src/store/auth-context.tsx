@@ -88,6 +88,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     async function restoreSession() {
       try {
+        if (localStorage.getItem("infrascan_has_session") !== "1") {
+          setIsLoading(false);
+          return;
+        }
         const refreshRes = await fetch("/api/v1/auth/refresh", {
           method: "POST",
           credentials: "include",
@@ -228,6 +232,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.removeItem("infrascan_state");
       localStorage.removeItem("infrascan-session");
+      localStorage.removeItem("infrascan_has_session");
     } catch {
       // ignore
     }
@@ -275,6 +280,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status: data.user.status || "active",
       });
 
+      try {
+        localStorage.setItem("infrascan_has_session", "1");
+      } catch {
+        // ignore
+      }
       lastActivityRef.current = Date.now();
       sessionStartRef.current = Date.now();
       return { success: true, role: normalizedRole };
@@ -314,6 +324,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         status: data.user.status || "active",
       });
 
+      try {
+        localStorage.setItem("infrascan_has_session", "1");
+      } catch {
+        // ignore
+      }
       lastActivityRef.current = Date.now();
       sessionStartRef.current = Date.now();
       return { success: true, role: normalizedRole };

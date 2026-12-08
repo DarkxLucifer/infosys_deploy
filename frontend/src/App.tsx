@@ -1,4 +1,4 @@
-import { useEffect, Component, type ReactNode, type ErrorInfo } from "react";
+import { useEffect, Component, lazy, Suspense, type ReactNode, type ErrorInfo } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
 import { AppStoreProvider, useAppStore } from "@/store/app";
 import { AuthProvider, useAuth } from "@/store/auth-context";
@@ -9,52 +9,52 @@ import DashboardLayout from "@/components/watermelon/astrix-dashboard/dashboard-
 import { DashboardNavigationProvider } from "@/components/watermelon/astrix-dashboard/components/astrix/navigation";
 import { ThemeProvider } from "@/components/watermelon/astrix-dashboard/components/astrix/theme-provider";
 
-// Role-based Dashboards
-import { InspectorDashboard } from "@/components/dashboard/role-dashboards/inspector-dashboard";
-import { CivilEngineerDashboard } from "@/components/dashboard/role-dashboards/engineer-dashboard";
-import { InfrastructureManagerDashboard } from "@/components/dashboard/role-dashboards/manager-dashboard";
-import { MaintenanceEngineerDashboard } from "@/components/dashboard/role-dashboards/maintenance-dashboard";
-import { AdministratorDashboard } from "@/components/dashboard/role-dashboards/admin-dashboard";
-import { NotificationsCenter } from "@/components/dashboard/notifications-center";
+// Role-based Dashboards (lazy-loaded for fast initial landing page load)
+const InspectorDashboard = lazy(() => import("@/components/dashboard/role-dashboards/inspector-dashboard").then((m) => ({ default: m.InspectorDashboard })));
+const CivilEngineerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/engineer-dashboard").then((m) => ({ default: m.CivilEngineerDashboard })));
+const InfrastructureManagerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/manager-dashboard").then((m) => ({ default: m.InfrastructureManagerDashboard })));
+const MaintenanceEngineerDashboard = lazy(() => import("@/components/dashboard/role-dashboards/maintenance-dashboard").then((m) => ({ default: m.MaintenanceEngineerDashboard })));
+const AdministratorDashboard = lazy(() => import("@/components/dashboard/role-dashboards/admin-dashboard").then((m) => ({ default: m.AdministratorDashboard })));
+const NotificationsCenter = lazy(() => import("@/components/dashboard/notifications-center").then((m) => ({ default: m.NotificationsCenter })));
 
-// Authentication Suite (Part 2)
+// Authentication Suite (Landing & Login kept eager; secondary pages lazy-loaded)
 import LandingPage from "@/pages/landing";
 import LoginPage from "@/pages/auth/login";
-import RegisterPage from "@/pages/auth/register";
-import ForgotPasswordPage from "@/pages/auth/forgot-password";
-import ResetPasswordPage from "@/pages/auth/reset-password";
-import VerifyEmailPage from "@/pages/auth/verify-email";
-import TwoFactorPage from "@/pages/auth/mfa";
-import AcceptInvitationPage from "@/pages/auth/accept-invitation";
-import AccessDeniedPage from "@/pages/auth/access-denied";
-import AccountLockedPage from "@/pages/auth/account-locked";
-import SignedOutPage from "@/pages/auth/signed-out";
-import SetupPage from "@/pages/auth/setup";
-import OAuthCallbackPage from "@/pages/auth/oauth-callback";
+const RegisterPage = lazy(() => import("@/pages/auth/register"));
+const ForgotPasswordPage = lazy(() => import("@/pages/auth/forgot-password"));
+const ResetPasswordPage = lazy(() => import("@/pages/auth/reset-password"));
+const VerifyEmailPage = lazy(() => import("@/pages/auth/verify-email"));
+const TwoFactorPage = lazy(() => import("@/pages/auth/mfa"));
+const AcceptInvitationPage = lazy(() => import("@/pages/auth/accept-invitation"));
+const AccessDeniedPage = lazy(() => import("@/pages/auth/access-denied"));
+const AccountLockedPage = lazy(() => import("@/pages/auth/account-locked"));
+const SignedOutPage = lazy(() => import("@/pages/auth/signed-out"));
+const SetupPage = lazy(() => import("@/pages/auth/setup"));
+const OAuthCallbackPage = lazy(() => import("@/pages/auth/oauth-callback"));
 
-// Real Legal & Support Pages (Part 0.2 Rule 8)
-import PrivacyPage from "@/pages/legal/privacy";
-import TermsPage from "@/pages/legal/terms";
-import AccessibilityPage from "@/pages/legal/accessibility";
-import ContactPage from "@/pages/legal/contact";
-import NotFoundPage from "@/pages/not-found";
+// Real Legal & Support Pages
+const PrivacyPage = lazy(() => import("@/pages/legal/privacy"));
+const TermsPage = lazy(() => import("@/pages/legal/terms"));
+const AccessibilityPage = lazy(() => import("@/pages/legal/accessibility"));
+const ContactPage = lazy(() => import("@/pages/legal/contact"));
+const NotFoundPage = lazy(() => import("@/pages/not-found"));
 
-// Review Queue & Profile (Part 3)
-import ReviewQueuePage from "@/pages/review-queue";
-import ProfilePage from "@/pages/profile";
-import ReportsPage from "@/pages/reports";
+// Review Queue & Profile
+const ReviewQueuePage = lazy(() => import("@/pages/review-queue"));
+const ProfilePage = lazy(() => import("@/pages/profile"));
+const ReportsPage = lazy(() => import("@/pages/reports"));
 import { normalizeRole, type RoleType } from "@/lib/rules";
 
 // Core Infrastructure Views
-import { AssetsPage } from "@/components/dashboard/assets";
-import { AssetDetailPage } from "@/components/dashboard/asset-detail";
-import { InspectionsPage } from "@/components/dashboard/inspections";
-import { InspectionDetailPage } from "@/components/dashboard/inspection-detail";
-import { DamageMapPage } from "@/pages/damage-map";
-import { DamageAnalyticsPage } from "@/pages/damage-analytics";
-import { InspectionNewPage } from "@/components/dashboard/inspection-new";
-import { AnalysisDetailPage } from "@/components/dashboard/analysis-detail";
-import { MaintenancePage } from "@/components/dashboard/maintenance";
+const AssetsPage = lazy(() => import("@/components/dashboard/assets").then((m) => ({ default: m.AssetsPage })));
+const AssetDetailPage = lazy(() => import("@/components/dashboard/asset-detail").then((m) => ({ default: m.AssetDetailPage })));
+const InspectionsPage = lazy(() => import("@/components/dashboard/inspections").then((m) => ({ default: m.InspectionsPage })));
+const InspectionDetailPage = lazy(() => import("@/components/dashboard/inspection-detail").then((m) => ({ default: m.InspectionDetailPage })));
+const DamageMapPage = lazy(() => import("@/pages/damage-map").then((m) => ({ default: m.DamageMapPage })));
+const DamageAnalyticsPage = lazy(() => import("@/pages/damage-analytics").then((m) => ({ default: m.DamageAnalyticsPage })));
+const InspectionNewPage = lazy(() => import("@/components/dashboard/inspection-new").then((m) => ({ default: m.InspectionNewPage })));
+const AnalysisDetailPage = lazy(() => import("@/components/dashboard/analysis-detail").then((m) => ({ default: m.AnalysisDetailPage })));
+const MaintenancePage = lazy(() => import("@/components/dashboard/maintenance").then((m) => ({ default: m.MaintenancePage })));
 
 /* ------------------------------------------------------------------ */
 /* Route Guards & Session Bridges                                     */
@@ -213,6 +213,7 @@ export default function App() {
     <ThemeProvider defaultTheme="light" storageKey="infrascan-theme-v2">
       <AuthProvider>
         <AppStoreProvider>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-background"><div className="size-8 rounded-full border-2 border-primary border-t-transparent animate-spin" /></div>}>
           <Routes>
             {/* Landing / Marketing Page (Part 1) */}
             <Route path="/" element={<LandingPage />} />
@@ -319,6 +320,7 @@ export default function App() {
           {/* 404 Catch-All */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
 
         {/* Global Overlays */}
         <SessionTimeoutModal />

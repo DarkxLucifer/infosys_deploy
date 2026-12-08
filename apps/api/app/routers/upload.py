@@ -1314,8 +1314,17 @@ def list_inspection_images(
                 cg = qr_slim.get("crack_geometry")
                 if isinstance(cg, dict) and "cracks" in cg:
                     qr_slim["crack_geometry"] = {k: v for k, v in cg.items() if k != "cracks"}
+                ai_raw = qr_slim.get("ai_classification")
+                if isinstance(ai_raw, dict):
+                    ai_slim = dict(ai_raw)
+                    ai_cg = ai_slim.get("crack_geometry")
+                    if isinstance(ai_cg, dict) and "cracks" in ai_cg:
+                        ai_slim["crack_geometry"] = {k: v for k, v in ai_cg.items() if k != "cracks"}
+                    qr_slim["ai_classification"] = ai_slim
+                    item["aiClassification"] = ai_slim
+                else:
+                    item["aiClassification"] = ai_raw
                 item["qualityReport"] = qr_slim
-                item["aiClassification"] = qr_raw.get("ai_classification")
             else:
                 item["qualityReport"] = qr_raw
 

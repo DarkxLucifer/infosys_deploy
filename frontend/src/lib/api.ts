@@ -1560,39 +1560,59 @@ export const apiService = {
       if (unreadOnly) list = list.filter((n) => n.read_at === null);
       return list;
     }
-    try {
-      const params = new URLSearchParams();
-      if (level) params.append("level", level);
-      if (type) params.append("type", type);
-      if (unreadOnly) params.append("unread_only", "true");
-      if (role) params.append("role", role);
-      const res = await fetch(`${API_BASE_URL}/notifications?${params}`, {
-        headers: authHeaders(),
-        credentials: "include",
-      });
-      if (!res.ok) return [];
-      const data = await res.json();
-      const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
-      return rawList.map((item: any) => ({
-        id: item.id || `notif-${Math.random()}`,
-        organization_id: item.organization_id || "org-1",
-        level: item.level || item.alertLevel || (item.eventType === "critical_defect" ? "critical" : "informational"),
-        type: item.type || item.eventType || "inspection_assigned",
-        title: item.title || "Notification",
-        body: item.body || item.message || "",
-        link: item.link || (item.entity_type === "inspection" ? `/app/inspections/${item.entity_id}` : undefined),
-        entity_type: item.entity_type || (item.link ? "inspection" : "asset"),
-        entity_id: item.entity_id || item.link || "",
-        created_at: item.createdAt || item.created_at || new Date().toISOString(),
-        read_at: item.isRead || item.read_at ? (item.read_at || new Date().toISOString()) : null,
-      }));
-    } catch (e) {
-      console.warn("Failed to fetch notifications:", e);
-      return [];
+    const cacheKey = `${level || ""}|${type || ""}|${unreadOnly ? "1" : "0"}|${role || ""}`;
+    const now = Date.now();
+    const g = globalThis as any;
+    if (!g.__infrascanNotifCache) g.__infrascanNotifCache = new Map<string, { ts: number; data?: NotificationItem[]; pending?: Promise<NotificationItem[]> }>();
+    const cache: Map<string, { ts: number; data?: NotificationItem[]; pending?: Promise<NotificationItem[]> }> = g.__infrascanNotifCache;
+    const hit = cache.get(cacheKey);
+    if (hit) {
+      if (hit.pending) return hit.pending;
+      if (hit.data && now - hit.ts < 5000) return hit.data;
     }
+
+    const reqPromise = (async (): Promise<NotificationItem[]> => {
+      try {
+        const params = new URLSearchParams();
+        if (level) params.append("level", level);
+        if (type) params.append("type", type);
+        if (unreadOnly) params.append("unread_only", "true");
+        if (role) params.append("role", role);
+        const res = await fetch(`${API_BASE_URL}/notifications?${params}`, {
+          headers: authHeaders(),
+          credentials: "include",
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        const rawList = Array.isArray(data) ? data : Array.isArray(data?.items) ? data.items : [];
+        const mapped = rawList.map((item: any) => ({
+          id: item.id || `notif-${Math.random()}`,
+          organization_id: item.organization_id || "org-1",
+          level: item.level || item.alertLevel || (item.eventType === "critical_defect" ? "critical" : "informational"),
+          type: item.type || item.eventType || "inspection_assigned",
+          title: item.title || "Notification",
+          body: item.body || item.message || "",
+          link: item.link || (item.entity_type === "inspection" ? `/app/inspections/${item.entity_id}` : undefined),
+          entity_type: item.entity_type || (item.link ? "inspection" : "asset"),
+          entity_id: item.entity_id || item.link || "",
+          created_at: item.createdAt || item.created_at || new Date().toISOString(),
+          read_at: item.isRead || item.read_at ? (item.read_at || new Date().toISOString()) : null,
+        }));
+        cache.set(cacheKey, { ts: Date.now(), data: mapped });
+        return mapped;
+      } catch (e) {
+        console.warn("Failed to fetch notifications:", e);
+        cache.delete(cacheKey);
+        return [];
+      }
+    })();
+
+    cache.set(cacheKey, { ts: now, pending: reqPromise });
+    return reqPromise;
   },
 
   async markNotificationRead(id: string): Promise<boolean> {
+    (globalThis as any).__infrascanNotifCache?.clear?.();
     if (USE_MOCKS) {
       const item = MOCK_NOTIFICATIONS.find((n) => n.id === id);
       if (item) item.read_at = new Date().toISOString();
@@ -1611,6 +1631,7 @@ export const apiService = {
   },
 
   async markAllNotificationsRead(): Promise<boolean> {
+    (globalThis as any).__infrascanNotifCache?.clear?.();
     if (USE_MOCKS) {
       const now = new Date().toISOString();
       MOCK_NOTIFICATIONS.forEach((n) => {

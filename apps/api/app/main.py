@@ -4,6 +4,7 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request, status, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 
@@ -118,14 +119,21 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
 
-    # Detect & Log Hardware Acceleration
+    # Detect & Log Hardware Acceleration & Optimize CPU Threads
     import torch
+    import cv2
+    cpu_threads = max(1, min(4, os.cpu_count() or 2))
+    try:
+        torch.set_num_threads(cpu_threads)
+        cv2.setNumThreads(cpu_threads)
+    except Exception:
+        pass
     if torch.cuda.is_available():
         gpu_name = torch.cuda.get_device_name(0)
         vram_mb = torch.cuda.get_device_properties(0).total_memory / (1024 * 1024)
         logger.info("CUDA Hardware Acceleration Active: %s (%.0f MB VRAM)", gpu_name, vram_mb)
     else:
-        logger.info("CUDA Hardware Acceleration: Not available (Running on CPU)")
+        logger.info("CUDA Hardware Acceleration: Not available (Running on CPU, threads=%d)", cpu_threads)
 
     # Load & Warm Up AI Model Service (InfraScan Model v1.0 - ResNet-18)
     try:
@@ -194,7 +202,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Metrics & Logging Middleware
+# Metrics, Compression & Security Middleware
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(RequestMetricsMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
 
@@ -260,10 +269,18 @@ dist_candidates = [
 ]
 dist_dir = next((d for d in dist_candidates if d.exists() and (d / "index.html").exists()), None)
 
+class CachedStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        response = await super().get_response(path, scope)
+        if response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 if dist_dir:
     assets_dir = dist_dir / "assets"
     if assets_dir.exists():
-        app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")
+        app.mount("/assets", CachedStaticFiles(directory=str(assets_dir)), name="assets")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
