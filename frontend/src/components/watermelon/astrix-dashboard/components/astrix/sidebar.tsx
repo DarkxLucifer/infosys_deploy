@@ -118,9 +118,10 @@ export function DashboardSidebar() {
     );
   } else if (currentRole === "manager") {
     navItems.push(
-      { name: "Damage Analytics", href: "/app/analytics", icon: BarChart3 },
       { name: "Assets", href: "/app/assets", icon: Building },
       { name: "Inspections", href: "/app/inspections", icon: ClipboardList },
+      { name: "Review Assessments", href: "/app/review", icon: CheckSquare },
+      { name: "Damage Analytics", href: "/app/analytics", icon: BarChart3 },
       ...(FEATURES.damageMap ? [{ name: "Damage Map", href: "/app/map", icon: MapPin }] : []),
       ...(FEATURES.maintenanceRoute ? [{ name: "Maintenance", href: "/app/maintenance", icon: Wrench }] : []),
       ...(FEATURES.reportsRoute ? [{ name: "Reports", href: "/app/reports", icon: FileText }] : []),

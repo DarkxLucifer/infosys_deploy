@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { MapPin, Download, ChevronDown, Plus, ArrowRight, ClipboardList } from "lucide-react";
+import { MapPin, Download, ChevronDown, Plus, ArrowRight, ClipboardList, Building2, BarChart3, CheckSquare, Wrench, FileText, Users } from "lucide-react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { api, type ManagerDashboardPayload, type Asset } from "@/lib/api";
@@ -20,6 +20,8 @@ export function InfrastructureManagerDashboard() {
   const [selectedRange, setSelectedRange] = useState("30d");
   const [assets, setAssets] = useState<Asset[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
+  const [workOrders, setWorkOrders] = useState<any[]>([]);
+  const [inspectors, setInspectors] = useState<any[]>([]);
   const [activeLayer, setActiveLayer] = useState<"all" | "severe">("all");
   const [mapReady, setMapReady] = useState(false);
 
@@ -28,13 +30,17 @@ export function InfrastructureManagerDashboard() {
 
   const loadData = async () => {
     try {
-      const [res, assetList] = await Promise.all([
+      const [res, assetList, woList, inspList] = await Promise.all([
         api.getManagerDashboard(),
         api.getAssets(),
+        api.getWorkOrders().catch(() => []),
+        api.getInspectors().catch(() => []),
       ]);
       setData(res);
       const items = Array.isArray(assetList) ? assetList : [];
       setAssets(items);
+      setWorkOrders(Array.isArray(woList) ? woList : []);
+      setInspectors(Array.isArray(inspList) ? inspList : []);
       if (items.length > 0 && !selectedAsset) {
         setSelectedAsset(items[0]);
       }
@@ -268,8 +274,107 @@ export function InfrastructureManagerDashboard() {
         </div>
       </div>
 
+      {/* Manager Operations Hub — 6 Core Capabilities */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+        <Link to="/app/assets" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <Building2 className="size-4 text-primary shrink-0" />
+          <span>Monitor Assets</span>
+        </Link>
+        <Link to="/app/inspections/new" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <Plus className="size-4 text-primary shrink-0" />
+          <span>Assign Inspection</span>
+        </Link>
+        <Link to="/app/map" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <MapPin className="size-4 text-primary shrink-0" />
+          <span>Damage Map</span>
+        </Link>
+        <Link to="/app/analytics" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <BarChart3 className="size-4 text-primary shrink-0" />
+          <span>Damage Analytics</span>
+        </Link>
+        <Link to="/app/review" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <CheckSquare className="size-4 text-primary shrink-0" />
+          <span>Engineering Reviews</span>
+        </Link>
+        <Link to="/app/reports" className="p-3 rounded-xl border border-border bg-card hover:border-primary/60 transition-all flex items-center gap-2.5 text-xs font-semibold text-foreground">
+          <FileText className="size-4 text-primary shrink-0" />
+          <span>Management Reports</span>
+        </Link>
+      </div>
+
       {/* Real Inspection Pipeline Board (Section 3.7) */}
       <InspectionPipelineBoard />
+
+      {/* Teams & Maintenance Activities Monitor */}
+      <div className="grid lg:grid-cols-2 gap-6">
+        <div className="p-5 rounded-xl border border-border bg-card shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Users className="size-4 text-primary" />
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Inspection Teams &amp; Workload</h2>
+                <p className="text-xs text-muted-foreground">Active field inspectors available for task assignment</p>
+              </div>
+            </div>
+            <Link to="/app/inspections/new" className="text-xs font-semibold text-primary hover:underline">
+              Assign task &rarr;
+            </Link>
+          </div>
+          {inspectors.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
+              No field inspectors loaded.
+            </div>
+          ) : (
+            <div className="divide-y divide-border text-xs">
+              {inspectors.slice(0, 5).map((insp: any) => (
+                <div key={insp.id} className="py-2 flex items-center justify-between">
+                  <div>
+                    <div className="font-semibold text-foreground">{insp.name}</div>
+                    <div className="text-[11px] text-muted-foreground">{insp.email}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-secondary text-primary text-[10px] font-semibold capitalize">
+                    {insp.role || "inspector"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="p-5 rounded-xl border border-border bg-card shadow-xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Wrench className="size-4 text-primary" />
+              <div>
+                <h2 className="text-sm font-bold text-foreground">Maintenance Activities ({workOrders.length})</h2>
+                <p className="text-xs text-muted-foreground">Live repair work orders across infrastructure assets</p>
+              </div>
+            </div>
+            <Link to="/app/maintenance" className="text-xs font-semibold text-primary hover:underline">
+              Monitor all &rarr;
+            </Link>
+          </div>
+          {workOrders.length === 0 ? (
+            <div className="py-6 text-center text-xs text-muted-foreground border border-dashed border-border rounded-lg">
+              No active maintenance work orders yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-border text-xs">
+              {workOrders.slice(0, 5).map((wo: any) => (
+                <div key={wo.id} className="py-2 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-semibold text-foreground truncate">{wo.title || wo.defectType || "Repair Work Order"}</div>
+                    <div className="text-[11px] text-muted-foreground">{wo.assetCode || wo.assetName || "Asset"} · Priority: {wo.priority || "medium"}</div>
+                  </div>
+                  <span className="px-2 py-0.5 rounded-full bg-muted text-foreground text-[10px] font-semibold capitalize shrink-0">
+                    {(wo.status || "open").replace("_", " ")}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Geospatial Hotspots Leaflet Map + Asset Card */}
       <div className="grid lg:grid-cols-3 gap-6">
