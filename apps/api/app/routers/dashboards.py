@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import datetime, timezone
+import os
+from datetime import datetime, timezone, timedelta
 from typing import Optional, List
 from fastapi import APIRouter, Depends, Query, HTTPException, status, Response
 from sqlalchemy.orm import Session
@@ -8,7 +9,7 @@ from sqlalchemy import func, desc, or_
 
 from app.database import get_db
 from app.models.all_models import (
-    Asset, Inspection, InspectionImage, User, AuditLog, RequestMetric, WorkOrder, Report,
+    Asset, Inspection, InspectionImage, ImageProcessingRun, User, AuditLog, RequestMetric, WorkOrder, Report,
     Detection, Measurement, Review
 )
 from app.security.jwt import get_current_user
